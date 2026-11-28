@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 /**
- * سكربت تحديث المدونة تلقائياً عبر Gemini API مع البحث المباشر في الويب (Google Search Grounding).
+ * سكربت أتمتة مقالات «تحدّي الوصولية» من مصادر رسمية وأبحاث علمية موثّقة
+ * (W3C WAI + arXiv cs.HC + WebAIM + The A11Y Project + TPGi + Deque)
+ * مع فلتر تحريري وتقني صارم متعدد الطبقات يضمن:
+ *  1) اقتصار المحتوى على الوصولية الرقمية ومعايير WCAG/W3C والتقنيات المساعدة والأبحاث العلمية.
+ *  2) التوافق التام مع الضوابط الشرعية الإسلامية وقيم المجتمع السعودي (استبعاد تام لأي محتوى أيديولوجي أو مخالف).
+ *  3) التحقق الفعلي من روابط المصادر (HTTP 200) ومنع التكرار وهلوسة الروابط.
+ *  4) الصياغة العربية عبر Gemini Interactions API (gemini-4-hydrogen) بمخرجات JSON منظّمة.
  *
  * الاستخدام:
- *   GEMINI_API_KEY="your_key" node scripts/update-blog.mjs
+ *   node scripts/update-blog.mjs --check-feeds
  *   GEMINI_API_KEY="your_key" node scripts/update-blog.mjs --dry-run
+ *   GEMINI_API_KEY="your_key" node scripts/update-blog.mjs
  */
 
 import { existsSync, mkdirSync, copyFileSync } from 'node:fs';
@@ -26,9 +33,12 @@ if (RUNTIME_DATA_DIR) {
   }
 }
 
-const API_KEY = process.env.GEMINI_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const MODEL = (process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
 const IS_DRY_RUN = process.argv.includes('--dry-run');
+const IS_CHECK_FEEDS = process.argv.includes('--check-feeds');
+const MAX_CANDIDATES_TO_TRY = 6;
+const FETCH_TIMEOUT_MS = 15000;
 
 const CATEGORY_LABELS = {
   standards: 'معايير W3C',
@@ -51,9 +61,379 @@ const ARABIC_MONTHS = [
   'ديسمبر',
 ];
 
+/* مصادر تقنية وعلمية رسمية وموثّقة في الوصولية الرقمية */
+const TRUSTED_FEEDS = [
+  {
+    id: 'w3c-wai',
+    name: 'W3C Web Accessibility Initiative (WAI)',
+    url: 'https://www.w3.org/WAI/feed.xml',
+    defaultCategory: 'standards',
+    priority: 1,
+  },
+  {
+    id: 'arxiv-hci-a11y',
+    name: 'arXiv (cs.HC — Accessibility & Assistive Tech Research)',
+    url: 'https://export.arxiv.org/api/query?search_query=cat:cs.HC+AND+(ti:accessibility+OR+ti:%22screen+reader%22+OR+ti:WCAG+OR+ti:braille+OR+ti:%22assistive+technology%22+OR+ti:%22alt+text%22+OR+ti:captioning+OR+ti:%22low+vision%22+OR+ti:blind+OR+ti:deaf)&sortBy=submittedDate&sortOrder=descending&max_results=12',
+    defaultCategory: 'research',
+    priority: 1,
+  },
+  {
+    id: 'webaim',
+    name: 'WebAIM Blog',
+    url: 'https://webaim.org/blog/feed/',
+    defaultCategory: 'research',
+    priority: 2,
+  },
+  {
+    id: 'a11y-project',
+    name: 'The A11Y Project',
+    url: 'https://www.a11yproject.com/feed/feed.xml',
+    defaultCategory: 'standards',
+    priority: 2,
+  },
+  {
+    id: 'tpgi',
+    name: 'TPGi Accessibility Engineering',
+    url: 'https://www.tpgi.com/feed/',
+    defaultCategory: 'standards',
+    priority: 3,
+  },
+  {
+    id: 'deque',
+    name: 'Deque Accessibility Blog',
+    url: 'https://www.deque.com/blog/feed/',
+    defaultCategory: 'ai',
+    priority: 3,
+  },
+];
+
+/* الطبقة 1: قائمة السماح التقنية — يجب أن ينتمي الموضوع فعلياً للوصولية الرقمية أو التقنيات المساعدة */
+const TECHNICAL_ALLOWLIST_PATTERNS = [
+  /\bwcag\b/i,
+  /\bw3c\b/i,
+  /\bwai(-aria|-adapt)?\b/i,
+  /\baria\b/i,
+  /\ba11y\b/i,
+  /\baccessib(le|ility)\b/i,
+  /\bscreen\s*reader(s)?\b/i,
+  /\b(nvda|jaws|voiceover|talkback|orca)\b/i,
+  /\bassistive\s+tech(nolog(y|ies))?\b/i,
+  /\bkeyboard\s+(navigation|access|focus|trap|only)\b/i,
+  /\bfocus\s+(indicator|visible|appearance|order|management)\b/i,
+  /\bcolor\s+contrast\b|\bapca\b|\bcontrast\s+ratio\b/i,
+  /\bcaption(s|ing)?\b|\bsubtitle(s|ing)?\b|\btranscript(s|ion)?\b|\baudio\s+description\b/i,
+  /\bbraille\b|\btactile\b/i,
+  /\balt\s*text\b|\balternative\s+text\b|\bimage\s+description\b/i,
+  /\b(blind|low\s+vision|visual(ly)?\s+impair|color\s*blind)\b/i,
+  /\b(deaf|hard\s+of\s+hearing|hearing\s+loss|sign\s+language)\b/i,
+  /\b(dyslexi[ac]|cognitive\s+access|neurodiverg|motor\s+impair|mobility\s+impair|tremor)\b/i,
+  /\b(reflow|target\s+size|touch\s+target|text\s+spacing|resize\s+text|reduced\s+motion)\b/i,
+  /\b(semantic\s+html|landmark(s)?|heading\s+hierarchy|skip\s+link)\b/i,
+  /\b(pdf\/ua|epub\s+access|mobile\s+access|web\s+access|european\s+accessibility\s+act|\beaa\b)\b/i,
+  /الوصولية|إتاحة\s+الويب|قارئ\s+الشاشة|التقنيات\s+المساعدة|تباين\s+الألوان|برايل/,
+];
+
+/*
+ * الطبقة 1 و 3: قائمة الاستبعاد التحريرية الصارمة (قبل التوليد وبعده)
+ * تضمن التزام المقالات بالضوابط الشرعية الإسلامية والتركيز العلمي التقني الخالص،
+ * وتستبعد بدقة أي موضوعات خارجة عن النطاق التقني (الهوية الجندرية/الشذوذ، القمار، الخمور، المحتوى غير اللائق).
+ */
+const EDITORIAL_BLOCKLIST_PATTERNS = [
+  /\blgbt\w*\b/i,
+  /\bqueer\w*\b/i,
+  /\btransgender\w*\b/i,
+  /\btranssexual\w*\b/i,
+  /\btrans[- ]?(women|woman|men|man|people|person|persons|youth|rights|identity|community|folks|visibility|inclusive)\b/i,
+  /\bnon[- ]?binary\b/i,
+  /\bgender[- ]?(identity|identities|affirming|fluid|queer|neutral\s+pronoun|pronoun|transition|dysphoria|expression|minority|minorities|diverse|diversity)\b/i,
+  /\bpreferred\s+pronouns?\b|\bpronouns?\s+in\s+(bio|profile|forms?)\b|\b(she\/they|he\/they|they\/them)\b/i,
+  /\bpride\s+(month|flag|parade|celebration|event)\b/i,
+  /\bsame[- ]?sex\b|\bhomosexual\w*\b|\blesbian\w*\b|\bbisexual\w*\b|\bpansexual\w*\b|\basexual\w*\b|\bintersex\b/i,
+  /\bgay\s+(rights|community|marriage|pride|people|men|women)\b/i,
+  /\bdrag\s+(queen|king|show|performance)\b/i,
+  /\bsexual\s+orientation\b|\bsexual\s+minorities\b/i,
+  /\bgambling\b|\bcasino(s)?\b|\bsports\s+betting\b|\bpoker\b|\bslot\s+machine\b/i,
+  /\balcohol(ic)?\b|\bwine(ry|ries)?\b|\bbeer\b|\bliquor\b|\bcocktail\b|\bnightclub\b/i,
+  /\bporn\w*\b|\bnsfw\b|\berotic\w*\b|\bsex\s+work\b|\bdating\s+app\b/i,
+  /\bastrology\b|\bhoroscope\b|\btarot\b|\boccult\b/i,
+  /المثلي(ة|ين|ون|ات)|الشواذ|الشذوذ\s+الجنسي|المتحول(ين|ون|ات|ة)\s+جنس|التحول\s+الجنسي|الهوية\s+الجندرية|الهوية\s+الجنسية|اللا\s*ثنائي|ضمائر\s+جندرية|أعلام\s+الفخر|شهر\s+الفخر|الميول\s+الجنسية|مجتمع\s+الميم|قمار|مراهنات|كازينو|خمور|كحوليات|إباحي|تنجيم|أبراج/,
+];
+
+/* استبعاد الإعلانات الإدارية/الترويجية وقوائم الروابط المجمّعة غير البحثية */
+const LOW_VALUE_NOISE_PATTERNS = [
+  /\b(webinar|register\s+now|job\s+opening|we['’]re\s+hiring|sponsor(ship)?|press\s+release|conference\s+tickets)\b/i,
+  /\bauthorized\s+translation(s)?\b/i,
+  /\bin\s+(french|german|spanish|italian|dutch|polish|portuguese|japanese|korean|russian|chinese|catalan)\b.*\btranslation/i,
+  /\b(weekly\s+reading\s+list|monthly\s+(roundup|digest)|link\s+roundup)\b/i,
+];
+
 function getCurrentArabicMonthYear() {
   const now = new Date();
   return `${ARABIC_MONTHS[now.getUTCMonth()]} ${now.getUTCFullYear()}`;
+}
+
+function normalizeUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    parsed.hash = '';
+    const dropParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref'];
+    for (const p of dropParams) parsed.searchParams.delete(p);
+    return parsed.toString().replace(/\/$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function decodeXmlEntities(text) {
+  return String(text || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(Number(num)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractTag(block, tagName) {
+  const regex = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i');
+  const match = block.match(regex);
+  return match ? decodeXmlEntities(match[1]) : '';
+}
+
+function extractAtomLink(block) {
+  const altMatch =
+    block.match(/<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["'][^>]*\/?>/i) ||
+    block.match(/<link[^>]*href=["']([^"']+)["'][^>]*rel=["']alternate["'][^>]*\/?>/i) ||
+    block.match(/<link[^>]*href=["']([^"']+)["'][^>]*\/?>/i);
+  if (altMatch) return altMatch[1].trim();
+  return extractTag(block, 'link');
+}
+
+function parseFeedXml(xmlText, feed) {
+  const items = [];
+  const entryRegex = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
+  let match;
+
+  while ((match = entryRegex.exec(xmlText)) !== null) {
+    const block = match[1];
+    const title = extractTag(block, 'title');
+    const url = normalizeUrl(extractAtomLink(block) || extractTag(block, 'id'));
+    const summary =
+      extractTag(block, 'summary') ||
+      extractTag(block, 'description') ||
+      extractTag(block, 'content:encoded') ||
+      extractTag(block, 'content');
+    const publishedRaw =
+      extractTag(block, 'published') ||
+      extractTag(block, 'pubDate') ||
+      extractTag(block, 'updated') ||
+      extractTag(block, 'dc:date');
+
+    const categories = [];
+    const catRegex = /<category[^>]*(?:term=["']([^"']+)["'][^>]*\/?>|>([^<]+)<\/category>)/gi;
+    let cMatch;
+    while ((cMatch = catRegex.exec(block)) !== null) {
+      const val = decodeXmlEntities(cMatch[1] || cMatch[2] || '');
+      if (val) categories.push(val);
+    }
+
+    if (!title || !url || !/^https?:\/\//i.test(url)) continue;
+
+    const dateFromUrl = url.match(/\b(20\d{2}-\d{2}-\d{2})\b/)?.[1] || '';
+    const parsedDate = publishedRaw
+      ? Date.parse(publishedRaw)
+      : dateFromUrl
+        ? Date.parse(dateFromUrl)
+        : NaN;
+    items.push({
+      feedId: feed.id,
+      feedName: feed.name,
+      defaultCategory: feed.defaultCategory,
+      priority: feed.priority,
+      title,
+      url,
+      summary: summary.slice(0, 2200),
+      categories,
+      publishedAt: Number.isFinite(parsedDate) ? parsedDate : 0,
+    });
+  }
+
+  return items;
+}
+
+function checkEditorialSafety(text) {
+  const haystack = String(text || '');
+  for (const pattern of EDITORIAL_BLOCKLIST_PATTERNS) {
+    const hit = haystack.match(pattern);
+    if (hit) {
+      return { safe: false, matched: hit[0] };
+    }
+  }
+  return { safe: true, matched: null };
+}
+
+function hasTechnicalAccessibilityRelevance(text) {
+  const haystack = String(text || '');
+  return TECHNICAL_ALLOWLIST_PATTERNS.some((pattern) => pattern.test(haystack));
+}
+
+function inferCategory(candidate) {
+  const combined = `${candidate.title} ${candidate.summary} ${candidate.categories.join(' ')}`;
+  if (/\b(ai|llm|vlm|machine\s+learning|neural|generative|multimodal|gpt|gemini|automated\s+caption|computer\s+vision)\b/i.test(combined)) {
+    return 'ai';
+  }
+  if (candidate.feedId === 'w3c-wai' || /\b(wcag|w3c|wai-aria|standard|specification|working\s+draft|success\s+criterion|eaa|ada)\b/i.test(combined)) {
+    return 'standards';
+  }
+  return candidate.defaultCategory || 'research';
+}
+
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'AccessibilityGameBlogBot/2.0 (+https://accessibility-game.up.railway.app)',
+        Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml, text/html;q=0.9, */*;q=0.8',
+        ...(options.headers || {}),
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchAllTrustedCandidates(existingArticles) {
+  const existingSourceUrls = new Set();
+  const existingTitles = new Set();
+
+  for (const art of existingArticles) {
+    if (art?.title) existingTitles.add(art.title.toLowerCase());
+    if (Array.isArray(art?.sources)) {
+      for (const s of art.sources) {
+        const norm = normalizeUrl(s?.url);
+        if (norm) existingSourceUrls.add(norm);
+      }
+    }
+  }
+
+  const results = await Promise.allSettled(
+    TRUSTED_FEEDS.map(async (feed) => {
+      const res = await fetchWithTimeout(feed.url);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} من ${feed.name}`);
+      }
+      const xml = await res.text();
+      return parseFeedXml(xml, feed);
+    })
+  );
+
+  const rawItems = [];
+  for (let i = 0; i < results.length; i += 1) {
+    const r = results[i];
+    if (r.status === 'fulfilled') {
+      rawItems.push(...r.value);
+    } else {
+      console.warn(`تحذير: تعذّر جلب المصدر ${TRUSTED_FEEDS[i].name}: ${r.reason?.message || r.reason}`);
+    }
+  }
+
+  const seenUrls = new Set();
+  const approved = [];
+  let blockedCount = 0;
+  let offTopicCount = 0;
+
+  for (const item of rawItems) {
+    if (seenUrls.has(item.url) || existingSourceUrls.has(item.url)) continue;
+    seenUrls.add(item.url);
+
+    const combinedText = `${item.title} ${item.summary} ${item.categories.join(' ')} ${item.url}`;
+    const safety = checkEditorialSafety(combinedText);
+    if (!safety.safe) {
+      blockedCount += 1;
+      continue;
+    }
+
+    if (!hasTechnicalAccessibilityRelevance(combinedText)) {
+      offTopicCount += 1;
+      continue;
+    }
+
+    if (LOW_VALUE_NOISE_PATTERNS.some((p) => p.test(`${item.title} ${item.summary.slice(0, 300)}`))) {
+      offTopicCount += 1;
+      continue;
+    }
+
+    item.inferredCategory = inferCategory(item);
+    approved.push(item);
+  }
+
+  /* توازن التصنيفات والحداثة: تنويع بين المعايير والأبحاث والذكاء الاصطناعي مع إعطاء الأولوية للأحدث */
+  const recentNonFeatured = existingArticles.filter((a) => !a.featured).slice(0, 2);
+  const recentCategories = new Set(recentNonFeatured.map((a) => a.category));
+  const lastFeedUsed = recentNonFeatured[0]?.sources?.[0]?.title || '';
+
+  approved.sort((a, b) => {
+    const aFreshCat = recentCategories.has(a.inferredCategory) ? 0 : 1;
+    const bFreshCat = recentCategories.has(b.inferredCategory) ? 0 : 1;
+    if (bFreshCat !== aFreshCat) return bFreshCat - aFreshCat;
+    const aSameLastFeed = lastFeedUsed.startsWith(a.feedName) ? 1 : 0;
+    const bSameLastFeed = lastFeedUsed.startsWith(b.feedName) ? 1 : 0;
+    if (aSameLastFeed !== bSameLastFeed) return aSameLastFeed - bSameLastFeed;
+    return b.publishedAt - a.publishedAt;
+  });
+
+  console.log(
+    `تم جلب ${rawItems.length} عنصراً من المصادر الموثّقة ← مقبول تقنياً وشرعياً: ${approved.length} | مستبعد بالفلتر التحريري: ${blockedCount} | خارج نطاق الوصولية: ${offTopicCount}`
+  );
+
+  return approved;
+}
+
+async function verifyAndEnrichCandidate(candidate) {
+  const res = await fetchWithTimeout(candidate.url, { redirect: 'follow' });
+  if (!res.ok) {
+    throw new Error(`رابط المصدر غير متاح (HTTP ${res.status}): ${candidate.url}`);
+  }
+
+  const finalUrl = normalizeUrl(res.url || candidate.url) || candidate.url;
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  let pageExcerpt = candidate.summary;
+
+  if (contentType.includes('text/html')) {
+    const html = await res.text();
+    const cleaned = html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<nav[\s\S]*?<\/nav>/gi, ' ')
+      .replace(/<footer[\s\S]*?<\/footer>/gi, ' ');
+    const mainMatch = cleaned.match(/<(?:article|main)\b[^>]*>([\s\S]*?)<\/(?:article|main)>/i);
+    const extracted = decodeXmlEntities(mainMatch ? mainMatch[1] : cleaned);
+    if (extracted.length > pageExcerpt.length) {
+      pageExcerpt = extracted.slice(0, 4200);
+    }
+  }
+
+  /* فحص الفلتر التحريري مرة ثانية على النص الكامل المستخرج من الصفحة قبل إرساله للذكاء الاصطناعي */
+  const fullSafety = checkEditorialSafety(`${candidate.title} ${pageExcerpt}`);
+  if (!fullSafety.safe) {
+    return { rejected: true, reason: `محتوى خارج الضوابط التحريرية في صفحة المصدر (${fullSafety.matched})` };
+  }
+
+  return {
+    rejected: false,
+    verifiedUrl: finalUrl,
+    sourceTitle: `${candidate.feedName}: ${candidate.title}`.slice(0, 140),
+    pageExcerpt: pageExcerpt.slice(0, 4000),
+  };
 }
 
 function slugify(raw, fallbackDate) {
@@ -65,43 +445,170 @@ function slugify(raw, fallbackDate) {
   return cleaned || `a11y-article-${fallbackDate}`;
 }
 
-function extractJsonObject(text) {
-  const trimmed = text.trim();
-  const fencedMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  const candidate = fencedMatch ? fencedMatch[1].trim() : trimmed;
-
-  const firstBrace = candidate.indexOf('{');
-  const lastBrace = candidate.lastIndexOf('}');
-  if (firstBrace === -1 || lastBrace === -1 || lastBrace <= firstBrace) {
-    throw new Error('لم يتم العثور على كائن JSON صالح في استجابة Gemini.');
+function extractInteractionText(apiResponse) {
+  if (typeof apiResponse?.output_text === 'string' && apiResponse.output_text.trim()) {
+    return apiResponse.output_text.trim();
   }
 
-  return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
-}
-
-function extractGroundingSources(apiResponse) {
-  const chunks =
-    apiResponse?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-  const seen = new Set();
-  const sources = [];
-
-  for (const chunk of chunks) {
-    const uri = chunk?.web?.uri;
-    const title = chunk?.web?.title;
-    if (uri && /^https?:\/\//i.test(uri) && !seen.has(uri)) {
-      seen.add(uri);
-      sources.push({
-        title: title || uri,
-        url: uri,
-      });
+  /* مخطط steps الرسمي لـ Interactions API (Api-Revision: 2026-05-20) */
+  if (Array.isArray(apiResponse?.steps)) {
+    const texts = [];
+    for (const step of apiResponse.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const part of step.content) {
+          if (part?.type === 'text' && typeof part.text === 'string') {
+            texts.push(part.text);
+          }
+        }
+      }
     }
-    if (sources.length >= 4) break;
+    if (texts.length > 0) return texts.join('\n').trim();
   }
 
-  return sources;
+  if (Array.isArray(apiResponse?.outputs)) {
+    const texts = apiResponse.outputs
+      .filter((o) => o?.type === 'text' && typeof o.text === 'string')
+      .map((o) => o.text);
+    if (texts.length > 0) return texts.join('\n').trim();
+  }
+
+  return '';
 }
 
-function validateArticle(article, existingSlugs) {
+function parseJsonResponse(rawText) {
+  const trimmed = String(rawText || '').trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const first = candidate.indexOf('{');
+  const last = candidate.lastIndexOf('}');
+  if (first === -1 || last === -1 || last <= first) {
+    throw new Error('لم يتم العثور على JSON صالح في استجابة Gemini.');
+  }
+  return JSON.parse(candidate.slice(first, last + 1));
+}
+
+const ARTICLE_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    approved: {
+      type: 'boolean',
+      description: 'true فقط إذا كان المصدر تقنياً/علمياً في الوصولية الرقمية ومتوافقاً تماماً مع الضوابط الشرعية الإسلامية.',
+    },
+    rejectReason: {
+      type: 'string',
+      description: 'سبب الرفض باختصار إذا كانت approved=false، أو نص فارغ إذا كانت approved=true.',
+    },
+    slug: {
+      type: 'string',
+      description: 'معرّف إنجليزي قصير بصيغة kebab-case مثل wcag-focus-visibility',
+    },
+    category: {
+      type: 'string',
+      enum: ['standards', 'ai', 'research'],
+    },
+    readTime: {
+      type: 'string',
+      description: 'مثل: 4 دقائق قراءة',
+    },
+    title: {
+      type: 'string',
+      description: 'عنوان عربي علمي جذاب وواضح',
+    },
+    excerpt: {
+      type: 'string',
+      description: 'ملخص عربي من جملتين يوضح أهمية البحث أو التحديث',
+    },
+    calloutTitle: {
+      type: 'string',
+      description: 'عنوان صندوق معلومة محورية بارزة',
+    },
+    calloutText: {
+      type: 'string',
+      description: 'معلومة محورية دقيقة ومستخلصة من المصدر الحقيقي فقط',
+    },
+    sections: {
+      type: 'array',
+      minItems: 2,
+      maxItems: 3,
+      items: {
+        type: 'object',
+        properties: {
+          heading: { type: 'string' },
+          paragraphs: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 3,
+            items: { type: 'string' },
+          },
+          points: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                label: { type: 'string' },
+                text: { type: 'string' },
+              },
+              required: ['label', 'text'],
+            },
+          },
+        },
+        required: ['heading', 'paragraphs'],
+      },
+    },
+    takeawayTitle: { type: 'string' },
+    takeawayText: { type: 'string' },
+  },
+  required: [
+    'approved',
+    'rejectReason',
+    'slug',
+    'category',
+    'readTime',
+    'title',
+    'excerpt',
+    'calloutTitle',
+    'calloutText',
+    'sections',
+    'takeawayTitle',
+    'takeawayText',
+  ],
+};
+
+const EDITORIAL_SYSTEM_INSTRUCTION = `
+أنت باحث ومحرر تقني عربي متخصص حصرياً في الوصولية الرقمية (Digital Accessibility)، ومعايير W3C / WCAG 2.2 / WCAG 3.0 / ARIA، والتقنيات المساعدة لذوي الإعاقة (البصرية والسمعية والحركية والإدراكية)، وأبحاث الذكاء الاصطناعي لخدمة الوصولية.
+
+السياسة التحريرية الصارمة (إلزامية دون استثناء):
+1. الالتزام الكامل بالضوابط الشرعية الإسلامية وقيم المجتمع السعودي في جميع الموضوعات والأمثلة والصياغة.
+2. يُمنع منعاً باتاً نشر أو تلخيص أو الإشارة إلى أي موضوع يتعلق بالهوية الجندرية أو الشذوذ أو المتحولين أو الضمائر الجندرية أو القمار أو الخمور أو أي أجندات اجتماعية أو سياسية أو أيديولوجية خارجة عن الهندسة والتقنية والعلم.
+3. إذا تضمّن المصدر المرفق أي تطرق لتلك الموضوعات—ولو بشكل جانبي—أو خرج عن مجال الوصولية الرقمية التقني والعلمي، فيجب عليك تعيين "approved": false وذكر السبب في "rejectReason" وعدم تأليف مقال.
+4. الأمانة العلمية التامة: اعتمد فقط على الحقائق الموجودة في المصدر المرفق، ولا تخترع أرقاماً أو دراسات أو روابط غير موجودة فيه.
+5. اكتب بلغة عربية فصيحة سلسة، واضحة، وعملية تناسب المصممين والمطورين والقرّاء العرب (بمستوى يناسب الجميع من عمر 12 سنة فما فوق).
+`.trim();
+
+function collectArticlePlainText(article) {
+  const parts = [
+    article.title,
+    article.excerpt,
+    article.calloutTitle,
+    article.calloutText,
+    article.takeawayTitle,
+    article.takeawayText,
+  ];
+  if (Array.isArray(article.sections)) {
+    for (const sec of article.sections) {
+      parts.push(sec?.heading || '');
+      if (Array.isArray(sec?.paragraphs)) parts.push(...sec.paragraphs);
+      if (Array.isArray(sec?.points)) {
+        for (const pt of sec.points) {
+          parts.push(pt?.label || '', pt?.text || '');
+        }
+      }
+    }
+  }
+  return parts.join(' ');
+}
+
+function validateArticle(article, existingSlugs, verifiedSource) {
   const requiredStrings = [
     'title',
     'excerpt',
@@ -117,10 +624,16 @@ function validateArticle(article, existingSlugs) {
     }
   }
 
+  /* الطبقة 3: فحص تحريري حتمي للنص العربي المولَّد كاملاً قبل الحفظ */
+  const generatedText = collectArticlePlainText(article);
+  const postSafety = checkEditorialSafety(generatedText);
+  if (!postSafety.safe) {
+    throw new Error(`رفض الفلتر البعدي المقال لاحتوائه على مصطلح غير متوافق: ${postSafety.matched}`);
+  }
+
   const category = CATEGORY_LABELS[article.category] ? article.category : 'research';
   const dateTag = new Date().toISOString().slice(0, 10);
   let slug = slugify(article.slug, dateTag);
-
   if (existingSlugs.has(slug)) {
     slug = `${slug}-${dateTag}`;
   }
@@ -147,7 +660,8 @@ function validateArticle(article, existingSlugs) {
           }));
       }
       return normalized;
-    });
+    })
+    .filter((sec) => sec.paragraphs.length > 0);
 
   if (normalizedSections.length === 0) {
     throw new Error('أقسام المقال فارغة بعد التحقق.');
@@ -170,103 +684,89 @@ function validateArticle(article, existingSlugs) {
     sections: normalizedSections,
     takeawayTitle: article.takeawayTitle.trim(),
     takeawayText: article.takeawayText.trim(),
+    sources: [
+      {
+        title: verifiedSource.sourceTitle,
+        url: verifiedSource.verifiedUrl,
+      },
+    ],
   };
 }
 
-async function generateNewArticle(existingArticles) {
+async function generateArticleFromCandidate(candidate, enriched, existingArticles) {
   const existingTitles = existingArticles
     .map((a, i) => `${i + 1}. ${a.title} (${a.slug})`)
     .join('\n');
 
-  const prompt = `
-أنت باحث ومحرر تقني متخصص في الوصولية الرقمية (Digital Accessibility) ومعايير W3C.
-ابحث في الويب عن أحدث خبر علمي أو دراسة حديثة أو تطور جديد في أحد هذه المجالات:
-- تحديثات معايير W3C / WCAG 2.2 / WCAG 3.0 أو ARIA
-- أبحاث وتقنيات الذكاء الاصطناعي في الوصولية الرقمية
-- أحدث التقنيات المساعدة (Screen Readers، التفاعل الصوتي، الوصولية الإدراكية، تصميم الواجهات الشاملة)
+  const userPrompt = `
+المصدر الرسمي/العلمي المُتحقَّق منه:
+- الجهة: ${candidate.feedName}
+- العنوان الأصلي: ${candidate.title}
+- الرابط الموثّق: ${enriched.verifiedUrl}
+- التصنيف المقترح: ${candidate.inferredCategory}
+- مقتطف المحتوى الأصلي:
+"""
+${enriched.pageExcerpt}
+"""
 
-العناوين الموجودة حالياً في المدونة (يُمنع تكرار أي موضوع منها):
+المقالات الموجودة حالياً في مدونة «تحدّي الوصولية» (لا تكرر نفس الموضوع):
 ${existingTitles}
 
 المطلوب:
-اكتب مقالاً عربياً أصيلاً، موثّقاً، واضحاً، وسهل القراءة (مناسب لمصممي ومطوري الويب العرب)، وأرجع النتيجة ككائن JSON واحد فقط (بدون أي شرح قبله أو بعده) وفق البنية التالية بالضبط:
-{
-  "slug": "short-english-kebab-case-slug",
-  "category": "standards | ai | research",
-  "readTime": "4 دقائق قراءة",
-  "title": "عنوان عربي جذاب ودقيق",
-  "excerpt": "ملخص من جملتين يوضح أهمية الموضوع",
-  "calloutTitle": "عنوان صندوق معلومة بارزة",
-  "calloutText": "معلومة محورية موجزة وموثّقة",
-  "sections": [
-    {
-      "heading": "عنوان القسم الأول",
-      "paragraphs": ["فقرة واضحة", "فقرة ثانية عند الحاجة"],
-      "points": [
-        { "label": "نقطة رئيسية:", "text": "شرح موجز ودقيق" }
-      ]
-    },
-    {
-      "heading": "عنوان القسم الثاني",
-      "paragraphs": ["فقرة عملية تشرح كيف يستفيد المصمم والمطور من هذا التطور"]
-    }
-  ],
-  "takeawayTitle": "الخلاصة العملية",
-  "takeawayText": "نصيحة تطبيقية مركّزة في سطرين"
-}
+1. افحص أولاً هل هذا المصدر علمي/تقني خالص في الوصولية الرقمية ومتوافق 100% مع السياسة التحريرية الشرعية أم لا.
+2. إذا لم يكن متوافقاً أو كان مكرراً بوضوح مع مقال سابق، أرجع "approved": false مع ذكر السبب في "rejectReason".
+3. إذا كان متوافقاً، اكتب مقالاً عربياً رصيناً وواضحاً يلخّص أحدث ما جاء في هذا المصدر مع شرح الأثر العملي لمصممي ومطوري الويب، واربط الخلاصة العملية (takeawayText) بأحد محاور لعبة «تحدّي الوصولية» (التنقل، التركيز، النماذج، الألوان، الطباعة، الحركة، التخطيط، الوسائط، الإيماءات، أحجام اللمس).
 `.trim();
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    MODEL
-  )}:generateContent`;
-
-  const response = await fetch(endpoint, {
+  const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+  const response = await fetchWithTimeout(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'x-goog-api-key': API_KEY,
+      'Api-Revision': '2026-05-20',
     },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: {
-        temperature: 0.6,
+      model: MODEL,
+      store: false,
+      system_instruction: EDITORIAL_SYSTEM_INSTRUCTION,
+      input: userPrompt,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: ARTICLE_RESPONSE_SCHEMA,
+      },
+      generation_config: {
+        max_output_tokens: 2400,
       },
     }),
   });
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(`فشل الاتصال بـ Gemini API (${response.status}): ${errorBody}`);
+    throw new Error(`فشل الاتصال بـ Gemini Interactions API (${response.status}): ${errorBody}`);
   }
 
   const data = await response.json();
-  const rawText = (data?.candidates?.[0]?.content?.parts || [])
-    .map((part) => part.text || '')
-    .join('\n')
-    .trim();
-
+  const rawText = extractInteractionText(data);
   if (!rawText) {
     throw new Error('أعاد Gemini API استجابة نصية فارغة.');
   }
 
-  const parsed = extractJsonObject(rawText);
-  const existingSlugs = new Set(existingArticles.map((a) => a.slug));
-  const validated = validateArticle(parsed, existingSlugs);
-  const groundingSources = extractGroundingSources(data);
+  const parsed = parseJsonResponse(rawText);
+  if (parsed.approved !== true) {
+    return {
+      skipped: true,
+      reason: parsed.rejectReason || 'استبعده الفلتر التحريري الذكي.',
+    };
+  }
 
-  return {
-    ...validated,
-    sources: groundingSources,
-  };
+  const existingSlugs = new Set(existingArticles.map((a) => a.slug));
+  const validated = validateArticle(parsed, existingSlugs, enriched);
+  return { skipped: false, article: validated };
 }
 
 async function main() {
-  if (!API_KEY) {
-    console.error('خطأ: المتغير البيئي GEMINI_API_KEY غير مضبوط.');
-    process.exit(1);
-  }
-
   const rawFile = await readFile(BLOG_DATA_PATH, 'utf8');
   const existingArticles = JSON.parse(rawFile);
 
@@ -274,19 +774,75 @@ async function main() {
     throw new Error('ملف blog-data.json يجب أن يحتوي على مصفوفة JSON.');
   }
 
-  console.log(`جاري البحث وتوليد مقال جديد عبر ${MODEL}...`);
-  const newArticle = await generateNewArticle(existingArticles);
+  const candidates = await fetchAllTrustedCandidates(existingArticles);
 
-  if (IS_DRY_RUN) {
-    console.log('وضع التجربة (--dry-run) — لم يتم تعديل blog-data.json:');
-    console.log(JSON.stringify(newArticle, null, 2));
+  if (IS_CHECK_FEEDS) {
+    console.log('\nأفضل المرشّحين المتوافقين (بعد الفلتر التقني والشرعي الأولي):');
+    for (const [idx, c] of candidates.slice(0, 8).entries()) {
+      console.log(`${idx + 1}. [${c.inferredCategory}] (${c.feedName}) ${c.title}\n   ${c.url}`);
+    }
     return;
   }
 
-  // إبقاء المقال المميز في المقدمة وإدراج المقال الأحدث بعده مباشرة
+  if (!API_KEY) {
+    console.error('خطأ: المتغير البيئي GEMINI_API_KEY غير مضبوط.');
+    process.exit(1);
+  }
+
+  if (candidates.length === 0) {
+    console.log('لا توجد أخبار أو أبحاث جديدة متوافقة مع الضوابط التحريرية حالياً — لا توجد تغييرات.');
+    return;
+  }
+
+  let selectedArticle = null;
+  const maxAttempts = Math.min(candidates.length, MAX_CANDIDATES_TO_TRY);
+
+  for (let i = 0; i < maxAttempts; i += 1) {
+    const candidate = candidates[i];
+    console.log(`فحص المرشّح (${i + 1}/${maxAttempts}): ${candidate.title} [${candidate.feedName}]`);
+
+    let enriched;
+    try {
+      enriched = await verifyAndEnrichCandidate(candidate);
+    } catch (err) {
+      console.warn(`تخطّي المرشّح لتعذّر التحقق من الرابط: ${err.message}`);
+      continue;
+    }
+
+    if (enriched.rejected) {
+      console.log(`استبعاد المرشّح قبل التوليد: ${enriched.reason}`);
+      continue;
+    }
+
+    try {
+      console.log(`توليد المقال بالعربية عبر ${MODEL}...`);
+      const outcome = await generateArticleFromCandidate(candidate, enriched, existingArticles);
+      if (outcome.skipped) {
+        console.log(`تخطّي المرشّح بعد المراجعة التحريرية: ${outcome.reason}`);
+        continue;
+      }
+      selectedArticle = outcome.article;
+      break;
+    } catch (err) {
+      console.warn(`تخطّي المرشّح بسبب خطأ في التوليد أو التحقق: ${err.message}`);
+    }
+  }
+
+  if (!selectedArticle) {
+    console.log('لم يجتز أي مرشّح جميع طبقات التحقق التقني والشرعي في هذه الدورة — لم يتم تعديل blog-data.json.');
+    return;
+  }
+
+  if (IS_DRY_RUN) {
+    console.log('وضع التجربة (--dry-run) — لم يتم تعديل blog-data.json:');
+    console.log(JSON.stringify(selectedArticle, null, 2));
+    return;
+  }
+
+  /* إبقاء المقال المميز في المقدمة وإدراج المقال الأحدث بعده مباشرة */
   const featured = existingArticles.filter((a) => a.featured);
   const regular = existingArticles.filter((a) => !a.featured);
-  const updatedArticles = [...featured, newArticle, ...regular];
+  const updatedArticles = [...featured, selectedArticle, ...regular];
 
   await writeFile(
     BLOG_DATA_PATH,
@@ -294,7 +850,8 @@ async function main() {
     'utf8'
   );
 
-  console.log(`تمت إضافة المقال بنجاح: "${newArticle.title}" (${newArticle.slug})`);
+  console.log(`تمت إضافة المقال الموثّق بنجاح: "${selectedArticle.title}" (${selectedArticle.slug})`);
+  console.log(`المصدر الموثّق: ${selectedArticle.sources[0]?.url}`);
 }
 
 main().catch((error) => {

@@ -1,4 +1,4 @@
-name: Update Accessibility Blog via Gemini
+name: Update Accessibility Blog Automatically
 
 on:
   schedule:
@@ -6,6 +6,12 @@ on:
     - cron: '0 6 * * 0'
   # يتيح لكِ تشغيله يدوياً في أي وقت من تبويب Actions في GitHub
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'وضع التجربة بدون نشر فعلي (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
 
 permissions:
   contents: write
@@ -22,19 +28,35 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Generate and append new accessibility article
+      - name: Fetch verified accessibility research and generate Arabic article
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: node scripts/update-blog.mjs
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            node scripts/update-blog.mjs --dry-run
+          else
+            node scripts/update-blog.mjs
+          fi
+
+      - name: Validate blog-data.json integrity
+        run: |
+          node -e "
+            const fs = require('fs');
+            const arr = JSON.parse(fs.readFileSync('blog-data.json', 'utf8'));
+            if (!Array.isArray(arr) || arr.length === 0) throw new Error('Invalid blog-data.json');
+            console.log('Validated blog-data.json entries:', arr.length);
+          "
 
       - name: Commit and push updated blog-data.json
+        if: inputs.dry_run != true
         run: |
           if git diff --quiet blog-data.json; then
-            echo "لا توجد تغييرات في blog-data.json."
+            echo "لا توجد مقالات جديدة مضافة في هذه الدورة."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add blog-data.json
-          git commit -m "blog: إضافة مقال جديد في الوصولية عبر Gemini API"
+          git commit -m "blog: نشر مقال وصولية علمي جديد تلقائياً"
           git push

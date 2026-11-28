@@ -32,9 +32,39 @@ const RUNTIME_BLOG_PATH = path.join(DATA_DIR, 'blog-data.json');
 const DB_PATH = path.join(DATA_DIR, 'leaderboard.sqlite');
 const SECRET_PATH = path.join(DATA_DIR, '.session-secret');
 
-if (!existsSync(RUNTIME_BLOG_PATH) && existsSync(SEED_BLOG_PATH)) {
-  copyFileSync(SEED_BLOG_PATH, RUNTIME_BLOG_PATH);
+/* مزامنة المقالات الجديدة من المستودع (blog-data.json) إلى قرص البيانات الدائم عند كل نشر */
+function syncBlogDataToRuntime() {
+  if (!existsSync(SEED_BLOG_PATH)) return;
+  try {
+    const seedArticles = JSON.parse(readFileSync(SEED_BLOG_PATH, 'utf8'));
+    if (!Array.isArray(seedArticles)) return;
+
+    let merged = seedArticles;
+    if (existsSync(RUNTIME_BLOG_PATH)) {
+      try {
+        const runtimeArticles = JSON.parse(readFileSync(RUNTIME_BLOG_PATH, 'utf8'));
+        if (Array.isArray(runtimeArticles)) {
+          const seedSlugs = new Set(seedArticles.map((a) => a && a.slug).filter(Boolean));
+          const runtimeOnly = runtimeArticles.filter(
+            (a) => a && a.slug && !seedSlugs.has(a.slug)
+          );
+          if (runtimeOnly.length > 0) {
+            const featured = seedArticles.filter((a) => a && a.featured);
+            const regular = seedArticles.filter((a) => a && !a.featured);
+            merged = [...featured, ...runtimeOnly, ...regular];
+          }
+        }
+      } catch {
+        merged = seedArticles;
+      }
+    }
+    writeFileSync(RUNTIME_BLOG_PATH, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
+  } catch (err) {
+    console.warn('تعذّرت مزامنة blog-data.json إلى قرص البيانات:', err.message);
+  }
 }
+
+syncBlogDataToRuntime();
 
 /* سر توقيع الجلسات: يُقرأ من المتغير البيئي أو يُولَّد ويُحفظ محلياً في DATA_DIR */
 function loadOrCreateSessionSecret() {
