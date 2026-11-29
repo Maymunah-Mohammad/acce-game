@@ -201,9 +201,17 @@ db.exec(`
     sent_at TEXT NOT NULL DEFAULT (datetime('now')),
     recipients_count INTEGER NOT NULL DEFAULT 0
   );
+  CREATE TABLE IF NOT EXISTS newsletter_ratings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_key TEXT NOT NULL,
+    rating TEXT NOT NULL CHECK (rating IN ('great', 'good', 'needs_improvement')),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   CREATE INDEX IF NOT EXISTS idx_scores_player ON scores (name, topic);
   CREATE INDEX IF NOT EXISTS idx_scores_user ON scores (user_id, topic_id);
   CREATE INDEX IF NOT EXISTS idx_users_newsletter ON users (newsletter_opt_in);
+  CREATE INDEX IF NOT EXISTS idx_newsletter_ratings_issue ON newsletter_ratings (issue_key, rating);
 `);
 
 /* إزالة الأسماء التجريبية الوهمية السابقة والاحتفاظ بنتائج اللاعبين الحقيقيين فقط */
@@ -1018,6 +1026,8 @@ function buildNewsletterDigestHtml({
     : '';
 
   const safeUnsub = unsubscribeUrl || `${baseOrigin}/#profile`;
+  const issueKey = new Date().toISOString().slice(0, 10);
+  const rateBaseUrl = `${baseOrigin}/api/newsletter/rate?issue=${encodeURIComponent(issueKey)}&rating=`;
 
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -1054,6 +1064,35 @@ function buildNewsletterDigestHtml({
         ${cardsHtml}
       </td>
     </tr>
+
+    <!-- تقييم عدد اليوم (3 خيارات) -->
+    <tr>
+      <td style="background-color:#FFFFFF;border:1.5px solid #DDD6FE;border-radius:18px;padding:22px 24px;text-align:center;direction:rtl;">
+        <h2 style="margin:0 0 6px;font-size:18px;font-weight:700;color:#1F1638;">
+          كيف كان عدد اليوم؟
+        </h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#52476B;">
+          رأيك يهمّنا لتطوير محتوى النشرة القادمة — اختر تقييمك بضغطة واحدة:
+        </p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          <tr>
+            <td align="center" style="padding:0;">
+              <a href="${escapeHtmlAttr(`${rateBaseUrl}great`)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 5px;padding:12px 20px;border-radius:12px;background-color:#E6F7FA;border:1.5px solid #0E8A9E;color:#0B5563;font-size:14px;font-weight:700;text-decoration:none;">
+                ممتاز ومفيد جداً
+              </a>
+              <a href="${escapeHtmlAttr(`${rateBaseUrl}good`)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 5px;padding:12px 20px;border-radius:12px;background-color:#F3EEFF;border:1.5px solid #6D28D9;color:#4C1D95;font-size:14px;font-weight:700;text-decoration:none;">
+                جيد ومناسب
+              </a>
+              <a href="${escapeHtmlAttr(`${rateBaseUrl}needs_improvement`)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 5px;padding:12px 20px;border-radius:12px;background-color:#FFF4EB;border:1.5px solid #EA580C;color:#9A3412;font-size:14px;font-weight:700;text-decoration:none;">
+                يحتاج تحسيناً
+              </a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+
+    <tr><td style="height:20px;"></td></tr>
 
     <!-- دعوة لتجربة التحديات -->
     <tr>
@@ -2000,6 +2039,134 @@ const server = http.createServer(async (req, res) => {
           items: [],
         });
       }
+    }
+
+    if (pathname === '/api/newsletter/rate' && req.method === 'GET') {
+      const rawIssue = (reqUrl.searchParams.get('issue') || '').trim();
+      const issueKey = /^\d{4}-\d{2}-\d{2}$/.test(rawIssue)
+        ? rawIssue
+        : new Date().toISOString().slice(0, 10);
+      const rawRating = (reqUrl.searchParams.get('rating') || '').trim();
+      const ratingLabels = {
+        great: 'ممتاز ومفيد جداً',
+        good: 'جيد ومناسب',
+        needs_improvement: 'يحتاج تحسيناً',
+      };
+      const validRating = ratingLabels[rawRating] ? rawRating : '';
+      let ratingId = null;
+
+      if (validRating) {
+        const info = db
+          .prepare('INSERT INTO newsletter_ratings (issue_key, rating) VALUES (?, ?)')
+          .run(issueKey, validRating);
+        ratingId = Number(info.lastInsertRowid || 0);
+      }
+
+      const countsRows = db
+        .prepare(
+          'SELECT rating, COUNT(*) AS count FROM newsletter_ratings WHERE issue_key = ? GROUP BY rating'
+        )
+        .all(issueKey);
+      const counts = { great: 0, good: 0, needs_improvement: 0 };
+      for (const r of countsRows) {
+        if (r.rating in counts) counts[r.rating] = Number(r.count || 0);
+      }
+      const totalVotes = counts.great + counts.good + counts.needs_improvement;
+
+      const thankYouHtml = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>شكراً لتقييمك — تحدّي الوصولية</title>
+</head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#1F1638;">
+  <main style="max-width:520px;width:100%;background:#FFFFFF;border:1.5px solid #DDD6FE;border-radius:20px;padding:30px 26px;text-align:right;box-shadow:0 12px 30px rgba(109,40,217,0.08);">
+    <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#E6F7FA;color:#0B5563;border:1px solid #B5E8F0;font-size:12.5px;font-weight:700;margin-bottom:10px;">
+      تم تسجيل تقييمك بنجاح
+    </span>
+    <h1 style="margin:0 0 8px;font-size:22px;color:#1F1638;">
+      ${validRating ? `شكراً لك! اخترت: «${escapeHtmlAttr(ratingLabels[validRating])}»` : 'شكراً لمشاركتك رأيك'}
+    </h1>
+    <p style="margin:0 0 18px;font-size:14.5px;line-height:1.7;color:#473E63;">
+      تقييمك يساعدنا على تحسين محتوى واختيارات الأعداد القادمة من النشرة الدورية للوصولية الرقمية.
+    </p>
+    <div style="margin:0 0 18px;padding:12px 14px;border-radius:12px;background:#FAF8FF;border:1px solid #E9E2F8;font-size:13.5px;color:#3A3154;">
+      <strong style="display:block;margin-bottom:6px;color:#1F1638;">نتائج تقييم هذا العدد (${totalVotes} صوت):</strong>
+      <div>ممتاز ومفيد جداً: <strong>${counts.great}</strong> • جيد ومناسب: <strong>${counts.good}</strong> • يحتاج تحسيناً: <strong>${counts.needs_improvement}</strong></div>
+    </div>
+    ${
+      ratingId
+        ? `<form id="rating-note-form" style="margin:0 0 18px;">
+             <label for="rating-note-input" style="display:block;margin-bottom:6px;font-size:13.5px;font-weight:700;color:#1F1638;">
+               هل لديك ملاحظة أو موضوع تقترحه للعدد القادم؟ (اختياري)
+             </label>
+             <textarea id="rating-note-input" rows="3" maxlength="400" placeholder="اكتب اقتراحك باختصار هنا..." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1.5px solid #D4CBEB;font-family:inherit;font-size:14px;color:#1F1638;resize:vertical;"></textarea>
+             <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+               <button type="submit" style="padding:10px 20px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;">
+                 إرسال الملاحظة
+               </button>
+               <a href="/#blog" style="padding:10px 18px;border-radius:10px;border:1.5px solid #DDD6FE;background:#FFFFFF;color:#5B21B6;font-weight:700;font-size:14px;text-decoration:none;">
+                 العودة إلى المقالات ←
+               </a>
+             </div>
+             <p id="rating-note-status" role="status" style="margin:10px 0 0;font-size:13.5px;font-weight:700;color:#0E8A9E;display:none;"></p>
+           </form>
+           <script>
+             (function(){
+               var form = document.getElementById('rating-note-form');
+               var input = document.getElementById('rating-note-input');
+               var status = document.getElementById('rating-note-status');
+               if (!form) return;
+               form.addEventListener('submit', async function(e){
+                 e.preventDefault();
+                 var note = (input.value || '').trim();
+                 if (!note) return;
+                 try {
+                   var res = await fetch('/api/newsletter/rate-note', {
+                     method: 'POST',
+                     headers: { 'Content-Type': 'application/json' },
+                     body: JSON.stringify({ id: ${ratingId}, note: note })
+                   });
+                   if (res.ok) {
+                     status.textContent = 'تم حفظ ملاحظتك بنجاح — شكراً لمساهمتك!';
+                     status.style.display = 'block';
+                     input.disabled = true;
+                     form.querySelector('button[type="submit"]').disabled = true;
+                   }
+                 } catch (err) {}
+               });
+             })();
+           </script>`
+        : `<a href="/#blog" style="display:inline-block;padding:11px 22px;border-radius:10px;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:14px;text-decoration:none;">
+             العودة إلى تحدّي الوصولية ←
+           </a>`
+    }
+  </main>
+</body>
+</html>`;
+
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(thankYouHtml);
+    }
+
+    if (pathname === '/api/newsletter/rate-note' && req.method === 'POST') {
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'طلب غير صالح.' });
+      }
+      const id = Number(body.id || 0);
+      const note = typeof body.note === 'string' ? body.note.trim().slice(0, 400) : '';
+      if (!Number.isInteger(id) || id <= 0 || !note) {
+        return sendJson(res, 400, { error: 'بيانات الملاحظة غير مكتملة.' });
+      }
+      db.prepare('UPDATE newsletter_ratings SET note = ? WHERE id = ?').run(note, id);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (pathname === '/api/newsletter/preview' && (req.method === 'GET' || req.method === 'HEAD')) {
