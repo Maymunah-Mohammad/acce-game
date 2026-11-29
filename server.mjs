@@ -793,14 +793,31 @@ function buildNewsletterDigestHtml({
         ? art.sources.filter((s) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url))
         : [];
 
-      const sections = Array.isArray(art.sections) ? art.sections : [];
+      /* استخدام النسخة المبسّطة للنشرة (مستوى قرائية عمر 12 سنة) إن وُجدت، مع إبقاء مقالات المدونة كما هي */
+      const nl = art.newsletter && typeof art.newsletter === 'object' ? art.newsletter : null;
+      const displayTitle = (nl && nl.title) || art.title || '';
+      const displayCalloutTitle = (nl && nl.calloutTitle) || art.calloutTitle || 'الخلاصة السريعة';
+      const displayCalloutText = (nl && nl.calloutText) || art.calloutText || '';
+      const displayExcerpt = (nl && nl.excerpt) || art.excerpt || '';
+      const displayTakeawayTitle = (nl && nl.takeawayTitle) || art.takeawayTitle || 'الفكرة الأساسية';
+      const displayTakeawayText = (nl && nl.takeawayText) || art.takeawayText || '';
+      const rawBlogSections = Array.isArray(art.sections) ? art.sections : [];
+      const sections =
+        nl && Array.isArray(nl.sections) && nl.sections.length > 0
+          ? nl.sections
+          : rawBlogSections;
       const sectionsHtml = sections
         .map((sec, secIdx) => {
+          const fallbackBlogSec = rawBlogSections[secIdx] || {};
           const savedEntry = savedGifs[`${articleSlug}::${secIdx}`] || null;
           const activeGifUrl =
-            (savedEntry && savedEntry.gifUrl) || sec.gifUrl || '';
+            (savedEntry && savedEntry.gifUrl) || sec.gifUrl || fallbackBlogSec.gifUrl || '';
           const activeGifAlt =
-            (savedEntry && savedEntry.gifAlt) || sec.gifAlt || sec.heading || 'GIF رياكشن توضيحي';
+            (savedEntry && savedEntry.gifAlt) ||
+            sec.gifAlt ||
+            fallbackBlogSec.gifAlt ||
+            sec.heading ||
+            'GIF رياكشن توضيحي';
           const hasGif = /^https?:\/\//i.test(activeGifUrl);
           const secKey = `${articleSlug}::${secIdx}`;
 
@@ -902,32 +919,32 @@ function buildNewsletterDigestHtml({
               </div>
 
               <h2 style="margin:0 0 12px;font-size:20px;line-height:1.45;font-weight:700;color:#1F1638;">
-                ${escapeHtmlAttr(art.title || '')}
+                ${escapeHtmlAttr(displayTitle)}
               </h2>
 
               ${
-                art.calloutText
+                displayCalloutText
                   ? `<div style="margin:0 0 12px;padding:13px 15px;background-color:#FEFCE8;border-right:4px solid #6D28D9;border-radius:10px;">
-                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#3B1764;">${escapeHtmlAttr(art.calloutTitle || 'الخلاصة المباشرة')}</strong>
-                       <span style="font-size:14.5px;line-height:1.7;color:#2D2446;">${escapeHtmlAttr(art.calloutText)}</span>
+                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#3B1764;">${escapeHtmlAttr(displayCalloutTitle)}</strong>
+                       <span style="font-size:14.5px;line-height:1.7;color:#2D2446;">${escapeHtmlAttr(displayCalloutText)}</span>
                      </div>`
-                  : `<p style="margin:0 0 12px;font-size:15px;line-height:1.75;color:#32294A;">${escapeHtmlAttr(art.excerpt || '')}</p>`
+                  : `<p style="margin:0 0 12px;font-size:15px;line-height:1.75;color:#32294A;">${escapeHtmlAttr(displayExcerpt)}</p>`
               }
 
               ${sectionsHtml}
 
               ${
-                art.takeawayText
+                displayTakeawayText
                   ? `<div style="margin:14px 0 0;padding:12px 15px;background-color:#FAF6FF;border:1px solid #DDD6FE;border-radius:12px;">
-                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#5B21B6;">${escapeHtmlAttr(art.takeawayTitle || 'الخلاصة العملية')}</strong>
-                       <span style="font-size:14px;line-height:1.7;color:#32294A;">${escapeHtmlAttr(art.takeawayText)}</span>
+                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#5B21B6;">${escapeHtmlAttr(displayTakeawayTitle)}</strong>
+                       <span style="font-size:14px;line-height:1.7;color:#32294A;">${escapeHtmlAttr(displayTakeawayText)}</span>
                      </div>`
                   : ''
               }
 
               <div style="margin-top:16px;padding-top:12px;border-top:1px solid #F1ECFA;">
                 <span style="display:block;margin-bottom:8px;font-size:12.5px;color:#5B5273;">
-                  للتفاصيل الإضافية والمراجع الأصلية:
+                  تريد قراءة التفاصيل الكاملة؟
                 </span>
                 <a href="${escapeHtmlAttr(articleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-left:8px;margin-top:6px;padding:9px 16px;border-radius:10px;background-color:#6D28D9;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;">
                   قراءة المقال كاملاً بالموقع ←
@@ -1348,7 +1365,7 @@ function buildNewsletterDigestHtml({
           ${escapeHtmlAttr(cleanCustomTitle || baseSubject)}
         </h1>
         <p style="margin:0;font-size:15px;line-height:1.7;color:#F5F0FF;">
-          أهلاً ${firstName}، لخّصنا لكِ ولك أهم ما جاء في أحدث مقالاتنا العلمية والتقنية لتستفيد من الفكرة الكاملة مباشرة داخل هذه الرسالة — وللمزيد من التفاصيل تجد رابط المقال والمصدر أسفل كل خلاصة.
+          أهلاً ${firstName}! جمعنا لك أهم أخبار الوصولية الرقمية بلغة بسيطة وسريعة لتقرأها مباشرة هنا — وإذا أردت التفاصيل الكاملة، ستجد رابط المقال والمصدر أسفل كل موضوع.
         </p>
       </td>
     </tr>
@@ -1369,7 +1386,7 @@ function buildNewsletterDigestHtml({
           كيف كان عدد اليوم؟
         </h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#52476B;">
-          رأيك يهمّنا لتطوير محتوى النشرة القادمة — اختر تقييمك بضغطة واحدة:
+          رأيك يساعدنا نجعل العدد القادم أفضل — اختر تقييمك بضغطة واحدة:
         </p>
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
@@ -1394,12 +1411,12 @@ function buildNewsletterDigestHtml({
     <!-- دعوة لتجربة التحديات -->
     <tr>
       <td style="background-color:#FFF4EB;border:1px solid #FDBA74;border-radius:16px;padding:20px 24px;text-align:right;direction:rtl;">
-        <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;">🎯 طبّق ما قرأته في 3 دقائق!</h2>
+        <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;">جرّب ما قرأته في 3 دقائق!</h2>
         <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#3A3154;">
-          أصبحت جميع محاور لعبة «تحدّي الوصولية» العشرة (45 تحدّياً بصرياً وفق WCAG 2.2) جاهزة الآن — اختبر عينك التصميمية وتابع خريطة مهاراتك في ملفك الشخصي.
+          جميع التحديات العشرة في لعبة «تحدّي الوصولية» جاهزة الآن (45 تحدّياً بصرياً) — جرّبها واختبر ملاحظتك في التصميم السهل للجميع.
         </p>
         <a href="${baseOrigin}/#challenges" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;background-color:#0E8A9E;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
-          استعرض التحدّيات العشرة ←
+          ابدأ التحدّيات العشرة ←
         </a>
       </td>
     </tr>
@@ -1410,17 +1427,17 @@ function buildNewsletterDigestHtml({
     <tr>
       <td style="padding:16px 12px;text-align:center;font-size:13px;line-height:1.8;color:#5B5273;direction:rtl;">
         <p style="margin:0 0 6px;">
-          تصلك هذه الرسالة لأنك فعّلت الاشتراك في النشرة الدورية عبر حسابك في
+          تصلك هذه الرسالة لأنك اشتركت في النشرة عبر حسابك في
           <a href="${baseOrigin}/" style="color:#6D28D9;font-weight:700;text-decoration:none;">تحدّي الوصولية</a>.
         </p>
         <p style="margin:0;">
-          لا ترغب باستلام الملخصات الدورية؟
+          لا تريد استلام النشرة بعد الآن؟
           <a href="${escapeHtmlAttr(safeUnsub)}" style="color:#BE185D;font-weight:700;text-decoration:underline;">
             إلغاء الاشتراك بضغطة واحدة
           </a>
           &nbsp;•&nbsp;
           <a href="${baseOrigin}/#profile" style="color:#0E8A9E;text-decoration:underline;">
-            إدارة تفضيلاتك
+            تعديل إعداداتك
           </a>
         </p>
       </td>
@@ -2174,9 +2191,10 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    /* 2. واجهة المقالات */
+    /* 2. واجهة المقالات (تُعيد المقالات الكاملة للمدونة دون حقول النشرة المبسّطة) */
     if (pathname === '/api/blog' && req.method === 'GET') {
-      return sendJson(res, 200, loadBlogArticles());
+      const blogOnly = loadBlogArticles().map(({ newsletter, ...rest }) => rest);
+      return sendJson(res, 200, blogOnly);
     }
 
     /* 2.5 واجهات الاشتراك ومعاينة وإلغاء الاشتراك في النشرة البريدية الدورية */

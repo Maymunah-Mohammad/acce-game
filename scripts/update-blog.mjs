@@ -557,6 +557,47 @@ const ARTICLE_RESPONSE_SCHEMA = {
     },
     takeawayTitle: { type: 'string' },
     takeawayText: { type: 'string' },
+    newsletter: {
+      type: 'object',
+      description: 'نسخة مبسّطة مخصّصة للنشرة البريدية فقط بمستوى قرائية عمر 12 سنة (صف سادس / أول متوسط — WCAG 3.1.5)، بجمل قصيرة وكلمات عربية مألوفة وسهلة، وبنفس عدد أقسام المقال الأصلي.',
+      properties: {
+        title: { type: 'string', description: 'عنوان سهل وجذاب يفهمه قارئ بعمر 12 سنة' },
+        calloutTitle: { type: 'string', description: 'عنوان قصير مثل: الخلاصة السريعة' },
+        calloutText: { type: 'string', description: 'جملة أو جملتان قصيرتان بلغة يومية واضحة' },
+        sections: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 3,
+          items: {
+            type: 'object',
+            properties: {
+              heading: { type: 'string' },
+              paragraphs: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 2,
+                items: { type: 'string' },
+              },
+              points: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string' },
+                    text: { type: 'string' },
+                  },
+                  required: ['label', 'text'],
+                },
+              },
+            },
+            required: ['heading', 'paragraphs'],
+          },
+        },
+        takeawayTitle: { type: 'string' },
+        takeawayText: { type: 'string' },
+      },
+      required: ['title', 'calloutTitle', 'calloutText', 'sections', 'takeawayTitle', 'takeawayText'],
+    },
   },
   required: [
     'approved',
@@ -571,6 +612,7 @@ const ARTICLE_RESPONSE_SCHEMA = {
     'sections',
     'takeawayTitle',
     'takeawayText',
+    'newsletter',
   ],
 };
 
@@ -582,7 +624,11 @@ const EDITORIAL_SYSTEM_INSTRUCTION = `
 2. يُمنع منعاً باتاً نشر أو تلخيص أو الإشارة إلى أي موضوع يتعلق بالهوية الجندرية أو الشذوذ أو المتحولين أو الضمائر الجندرية أو القمار أو الخمور أو أي أجندات اجتماعية أو سياسية أو أيديولوجية خارجة عن الهندسة والتقنية والعلم.
 3. إذا تضمّن المصدر المرفق أي تطرق لتلك الموضوعات—ولو بشكل جانبي—أو خرج عن مجال الوصولية الرقمية التقني والعلمي، فيجب عليك تعيين "approved": false وذكر السبب في "rejectReason" وعدم تأليف مقال.
 4. الأمانة العلمية التامة: اعتمد فقط على الحقائق الموجودة في المصدر المرفق، ولا تخترع أرقاماً أو دراسات أو روابط غير موجودة فيه.
-5. اكتب بلغة عربية فصيحة سلسة، واضحة، وعملية تناسب المصممين والمطورين والقرّاء العرب (بمستوى يناسب الجميع من عمر 12 سنة فما فوق).
+5. للمقال الأصلي في المدونة (الحقول الرئيسية): اكتب بلغة عربية فصيحة علمية رصينة وواضحة تناسب المصممين والمطورين والباحثين.
+6. لحقل النشرة البريدية فقط ("newsletter"): اكتب نسخة مبسّطة جداً بمستوى قرائية عمر 12 سنة (صف سادس ابتدائي / أول متوسط — معيار WCAG 3.1.5):
+   - استخدم جملاً قصيرة ومباشرة (8 إلى 16 كلمة في الجملة).
+   - استبدل المصطلحات الأكاديمية المعقّدة بكلمات عربية يومية سهلة ومألوفة، وإذا ذكرت اختصاراً تقنياً مثل WCAG أو ARIA فاشرحه فوراً ببساطة.
+   - حافظ على نفس عدد الأقسام (sections) الموجودة في المقال الأصلي وعلى دقة الحقائق نفسها.
 `.trim();
 
 function collectArticlePlainText(article) {
@@ -594,8 +640,9 @@ function collectArticlePlainText(article) {
     article.takeawayTitle,
     article.takeawayText,
   ];
-  if (Array.isArray(article.sections)) {
-    for (const sec of article.sections) {
+  const collectSections = (secs) => {
+    if (!Array.isArray(secs)) return;
+    for (const sec of secs) {
       parts.push(sec?.heading || '');
       if (Array.isArray(sec?.paragraphs)) parts.push(...sec.paragraphs);
       if (Array.isArray(sec?.points)) {
@@ -604,6 +651,17 @@ function collectArticlePlainText(article) {
         }
       }
     }
+  };
+  collectSections(article.sections);
+  if (article.newsletter && typeof article.newsletter === 'object') {
+    parts.push(
+      article.newsletter.title || '',
+      article.newsletter.calloutTitle || '',
+      article.newsletter.calloutText || '',
+      article.newsletter.takeawayTitle || '',
+      article.newsletter.takeawayText || ''
+    );
+    collectSections(article.newsletter.sections);
   }
   return parts.join(' ');
 }
@@ -642,32 +700,66 @@ function validateArticle(article, existingSlugs, verifiedSource) {
     throw new Error('المقال لا يحتوي على أقسام (sections) صالحة.');
   }
 
-  const normalizedSections = article.sections
-    .filter((sec) => sec && typeof sec.heading === 'string' && sec.heading.trim())
-    .map((sec) => {
-      const normalized = {
-        heading: sec.heading.trim(),
-        paragraphs: Array.isArray(sec.paragraphs)
-          ? sec.paragraphs.map((p) => String(p).trim()).filter(Boolean)
-          : [],
-      };
-      if (Array.isArray(sec.points) && sec.points.length > 0) {
-        normalized.points = sec.points
-          .filter((pt) => pt && pt.label && pt.text)
-          .map((pt) => ({
-            label: String(pt.label).trim(),
-            text: String(pt.text).trim(),
-          }));
-      }
-      return normalized;
-    })
-    .filter((sec) => sec.paragraphs.length > 0);
+  const normalizeSectionsList = (list) =>
+    (Array.isArray(list) ? list : [])
+      .filter((sec) => sec && typeof sec.heading === 'string' && sec.heading.trim())
+      .map((sec) => {
+        const normalized = {
+          heading: sec.heading.trim(),
+          paragraphs: Array.isArray(sec.paragraphs)
+            ? sec.paragraphs.map((p) => String(p).trim()).filter(Boolean)
+            : [],
+        };
+        if (Array.isArray(sec.points) && sec.points.length > 0) {
+          normalized.points = sec.points
+            .filter((pt) => pt && pt.label && pt.text)
+            .map((pt) => ({
+              label: String(pt.label).trim(),
+              text: String(pt.text).trim(),
+            }));
+        }
+        return normalized;
+      })
+      .filter((sec) => sec.paragraphs.length > 0);
+
+  const normalizedSections = normalizeSectionsList(article.sections);
 
   if (normalizedSections.length === 0) {
     throw new Error('أقسام المقال فارغة بعد التحقق.');
   }
 
-  return {
+  let normalizedNewsletter;
+  if (article.newsletter && typeof article.newsletter === 'object') {
+    const nl = article.newsletter;
+    const nlSections = normalizeSectionsList(nl.sections);
+    if (
+      typeof nl.title === 'string' &&
+      nl.title.trim().length >= 6 &&
+      typeof nl.calloutText === 'string' &&
+      nl.calloutText.trim().length >= 6 &&
+      nlSections.length > 0
+    ) {
+      normalizedNewsletter = {
+        title: nl.title.trim(),
+        calloutTitle:
+          typeof nl.calloutTitle === 'string' && nl.calloutTitle.trim()
+            ? nl.calloutTitle.trim()
+            : 'الخلاصة السريعة',
+        calloutText: nl.calloutText.trim(),
+        sections: nlSections,
+        takeawayTitle:
+          typeof nl.takeawayTitle === 'string' && nl.takeawayTitle.trim()
+            ? nl.takeawayTitle.trim()
+            : 'الفكرة الأساسية',
+        takeawayText:
+          typeof nl.takeawayText === 'string' && nl.takeawayText.trim()
+            ? nl.takeawayText.trim()
+            : article.takeawayText.trim(),
+      };
+    }
+  }
+
+  const out = {
     slug,
     featured: false,
     category,
@@ -691,6 +783,12 @@ function validateArticle(article, existingSlugs, verifiedSource) {
       },
     ],
   };
+
+  if (normalizedNewsletter) {
+    out.newsletter = normalizedNewsletter;
+  }
+
+  return out;
 }
 
 async function generateArticleFromCandidate(candidate, enriched, existingArticles) {
@@ -716,6 +814,7 @@ ${existingTitles}
 1. افحص أولاً هل هذا المصدر علمي/تقني خالص في الوصولية الرقمية ومتوافق 100% مع السياسة التحريرية الشرعية أم لا.
 2. إذا لم يكن متوافقاً أو كان مكرراً بوضوح مع مقال سابق، أرجع "approved": false مع ذكر السبب في "rejectReason".
 3. إذا كان متوافقاً، اكتب مقالاً عربياً رصيناً وواضحاً يلخّص أحدث ما جاء في هذا المصدر مع شرح الأثر العملي لمصممي ومطوري الويب، واربط الخلاصة العملية (takeawayText) بأحد محاور لعبة «تحدّي الوصولية» (التنقل، التركيز، النماذج، الألوان، الطباعة، الحركة، التخطيط، الوسائط، الإيماءات، أحجام اللمس).
+4. أضف داخل الحقل "newsletter" نسخة مبسّطة جداً من نفس المقال مخصّصة للنشرة البريدية فقط بمستوى قرائية عمر 12 سنة (جمل قصيرة، كلمات سهلة مألوفة، وبنفس عدد الأقسام).
 `.trim();
 
   const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -737,7 +836,7 @@ ${existingTitles}
         schema: ARTICLE_RESPONSE_SCHEMA,
       },
       generation_config: {
-        max_output_tokens: 2400,
+        max_output_tokens: 4000,
       },
     }),
   }, 60000);
