@@ -1189,22 +1189,18 @@
           href="${escapeHtml(tr.url)}"
           target="_blank"
           rel="noopener noreferrer"
-          class="topic-tribute-pill"
-          aria-label="${escapeHtml(`${tr.prefix} ${tr.name} (${tr.credentials}) — فتح حساب LinkedIn`)}"
+          class="topic-tribute-inline"
+          aria-label="${escapeHtml(`${tr.prefix} ${tr.name} — فتح حساب LinkedIn`)}"
         >
           <img
             src="${escapeHtml(tr.avatar)}"
-            alt="${escapeHtml(tr.name)}"
-            class="topic-tribute-avatar"
-            width="34"
-            height="34"
+            alt=""
+            class="topic-tribute-avatar-sm"
+            width="24"
+            height="24"
             loading="lazy"
           >
-          <span class="topic-tribute-pill-copy">
-            <span class="topic-tribute-kicker">${escapeHtml(tr.prefix)}</span>
-            <strong class="topic-tribute-name" dir="ltr">${escapeHtml(tr.name)} <span class="topic-tribute-cred">${escapeHtml(tr.credentials)}</span></strong>
-          </span>
-          <span class="topic-tribute-ext" aria-hidden="true">in ↗</span>
+          <span>${escapeHtml(tr.prefix)} <strong dir="ltr">${escapeHtml(tr.name)}</strong></span>
         </a>
       `;
     }
@@ -1262,7 +1258,7 @@
     WCAG_TOPICS.forEach((topic) => {
       const countLabel = formatChallengeCount(topic.count);
       const li = document.createElement('li');
-      li.className = topic.isCommunityNew ? 'challenge-card is-featured-topic' : 'challenge-card';
+      li.className = 'challenge-card';
       li.innerHTML = `
         <div class="challenge-card-head">
           <div class="topic-card-top">

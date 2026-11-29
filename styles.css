@@ -5548,87 +5548,43 @@ button.event-side-card:disabled {
 }
 
 /* بطاقة الإهداء والتقدير للمحاور المجتمعية (مثل محور الوصولية العربية والـ RTL) */
-.topic-card.is-featured-topic,
-.challenge-card.is-featured-topic {
-  border-color: var(--purple-border);
-  background: linear-gradient(155deg, #FFFFFF 0%, #FAF5FF 65%, #F0FAFC 100%);
-}
-
-.topic-home-tribute {
-  margin: 0.45rem 0 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--purple-ink);
-}
-
-.topic-tribute-pill {
-  display: flex;
+.topic-tribute-inline {
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.85rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #F6EEFF 0%, #ECF9FC 100%);
-  border: 1px solid var(--purple-mid);
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
   text-decoration: none;
-  color: var(--ink-primary);
-  transition: border-color var(--transition-fast), transform var(--transition-fast);
+  transition: color var(--transition-fast);
 }
 
-.topic-tribute-pill:hover,
-.topic-tribute-pill:focus-visible {
-  border-color: var(--brand-primary);
-  transform: translateY(-1px);
+.topic-tribute-inline strong {
+  color: var(--ink-secondary);
+  font-weight: 700;
 }
 
-.topic-tribute-avatar {
-  width: 34px;
-  height: 34px;
+.topic-tribute-inline:hover,
+.topic-tribute-inline:focus-visible {
+  color: var(--brand-primary);
+}
+
+.topic-tribute-inline:hover strong,
+.topic-tribute-inline:focus-visible strong {
+  color: var(--brand-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.topic-tribute-avatar-sm {
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #FFFFFF;
-  box-shadow: 0 2px 6px rgba(109, 40, 217, 0.18);
-  flex-shrink: 0;
-}
-
-.topic-tribute-pill-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-  flex: 1;
-}
-
-.topic-tribute-kicker {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--purple-ink);
-}
-
-.topic-tribute-name {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--ink-primary);
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.topic-tribute-cred {
-  font-weight: 600;
-  color: var(--sky-ink);
-  font-size: 0.72rem;
-}
-
-.topic-tribute-ext {
-  padding: 0.18rem 0.45rem;
-  border-radius: 6px;
-  background: #FFFFFF;
-  border: 1px solid var(--purple-mid);
-  color: var(--brand-primary);
-  font-size: 0.72rem;
-  font-weight: 700;
+  border: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
