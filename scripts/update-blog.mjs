@@ -37,7 +37,14 @@ const API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const MODEL = (process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
 const IS_DRY_RUN = process.argv.includes('--dry-run');
 const IS_CHECK_FEEDS = process.argv.includes('--check-feeds');
-const MAX_CANDIDATES_TO_TRY = 6;
+const countArg = process.argv.find((arg) => arg.startsWith('--count='));
+const parsedCount = Number(
+  (countArg ? countArg.split('=')[1] : process.env.ARTICLES_PER_RUN) || 4
+);
+const TARGET_ARTICLES = Number.isFinite(parsedCount)
+  ? Math.max(1, Math.min(6, Math.round(parsedCount)))
+  : 4;
+const MAX_CANDIDATES_TO_TRY = Math.max(14, TARGET_ARTICLES * 4);
 const FETCH_TIMEOUT_MS = 15000;
 
 const CATEGORY_LABELS = {
@@ -391,11 +398,31 @@ async function fetchAllTrustedCandidates(existingArticles) {
     return b.publishedAt - a.publishedAt;
   });
 
+  /* ترتيب المرشحين بالتناوب بين المصادر والتصنيفات لضمان تنوّع المقالات الأسبوعية (3–4 مقالات) */
+  const bucketsByFeed = new Map();
+  for (const item of approved) {
+    const key = item.feedId || item.feedName;
+    if (!bucketsByFeed.has(key)) bucketsByFeed.set(key, []);
+    bucketsByFeed.get(key).push(item);
+  }
+  const diverseCandidates = [];
+  const feedQueues = Array.from(bucketsByFeed.values());
+  let remaining = true;
+  while (remaining) {
+    remaining = false;
+    for (const q of feedQueues) {
+      if (q.length > 0) {
+        diverseCandidates.push(q.shift());
+        remaining = true;
+      }
+    }
+  }
+
   console.log(
-    `تم جلب ${rawItems.length} عنصراً من المصادر الموثّقة ← مقبول تقنياً وشرعياً: ${approved.length} | مستبعد بالفلتر التحريري: ${blockedCount} | خارج نطاق الوصولية: ${offTopicCount}`
+    `تم جلب ${rawItems.length} عنصراً من المصادر الموثّقة ← مقبول تقنياً وشرعياً: ${diverseCandidates.length} | مستبعد بالفلتر التحريري: ${blockedCount} | خارج نطاق الوصولية: ${offTopicCount}`
   );
 
-  return approved;
+  return diverseCandidates;
 }
 
 async function verifyAndEnrichCandidate(candidate) {
@@ -802,12 +829,17 @@ async function main() {
     return;
   }
 
-  let selectedArticle = null;
+  const selectedArticles = [];
+  const workingArticles = [...existingArticles];
   const maxAttempts = Math.min(candidates.length, MAX_CANDIDATES_TO_TRY);
 
-  for (let i = 0; i < maxAttempts; i += 1) {
+  console.log(`الهدف في هذه الدورة: توليد ${TARGET_ARTICLES} مقالات جديدة ومتنوّعة (بحد أقصى ${maxAttempts} محاولات).`);
+
+  for (let i = 0; i < maxAttempts && selectedArticles.length < TARGET_ARTICLES; i += 1) {
     const candidate = candidates[i];
-    console.log(`فحص المرشّح (${i + 1}/${maxAttempts}): ${candidate.title} [${candidate.feedName}]`);
+    console.log(
+      `فحص المرشّح (${i + 1}/${maxAttempts}) [المُنجز ${selectedArticles.length}/${TARGET_ARTICLES}]: ${candidate.title} [${candidate.feedName}]`
+    );
 
     let enriched;
     try {
@@ -823,34 +855,38 @@ async function main() {
     }
 
     try {
-      console.log(`توليد المقال بالعربية عبر ${MODEL}...`);
-      const outcome = await generateArticleFromCandidate(candidate, enriched, existingArticles);
+      console.log(`توليد المقال (${selectedArticles.length + 1}/${TARGET_ARTICLES}) بالعربية عبر ${MODEL}...`);
+      const outcome = await generateArticleFromCandidate(candidate, enriched, workingArticles);
       if (outcome.skipped) {
         console.log(`تخطّي المرشّح بعد المراجعة التحريرية: ${outcome.reason}`);
         continue;
       }
-      selectedArticle = outcome.article;
-      break;
+      selectedArticles.push(outcome.article);
+      workingArticles.unshift(outcome.article);
+      console.log(`✓ تم اعتماد المقال (${selectedArticles.length}/${TARGET_ARTICLES}): "${outcome.article.title}" (${outcome.article.slug})`);
+      if (selectedArticles.length < TARGET_ARTICLES) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
     } catch (err) {
       console.warn(`تخطّي المرشّح بسبب خطأ في التوليد أو التحقق: ${err.message}`);
     }
   }
 
-  if (!selectedArticle) {
+  if (selectedArticles.length === 0) {
     console.log('لم يجتز أي مرشّح جميع طبقات التحقق التقني والشرعي في هذه الدورة — لم يتم تعديل blog-data.json.');
     return;
   }
 
   if (IS_DRY_RUN) {
-    console.log('وضع التجربة (--dry-run) — لم يتم تعديل blog-data.json:');
-    console.log(JSON.stringify(selectedArticle, null, 2));
+    console.log(`وضع التجربة (--dry-run) — تم توليد ${selectedArticles.length} مقال/مقالات دون تعديل blog-data.json:`);
+    console.log(JSON.stringify(selectedArticles, null, 2));
     return;
   }
 
-  /* إبقاء المقال المميز في المقدمة وإدراج المقال الأحدث بعده مباشرة */
+  /* إبقاء المقال المميز في المقدمة وإدراج المقالات الأحدث بعده مباشرة */
   const featured = existingArticles.filter((a) => a.featured);
   const regular = existingArticles.filter((a) => !a.featured);
-  const updatedArticles = [...featured, selectedArticle, ...regular];
+  const updatedArticles = [...featured, ...selectedArticles, ...regular];
 
   await writeFile(
     BLOG_DATA_PATH,
@@ -858,8 +894,10 @@ async function main() {
     'utf8'
   );
 
-  console.log(`تمت إضافة المقال الموثّق بنجاح: "${selectedArticle.title}" (${selectedArticle.slug})`);
-  console.log(`المصدر الموثّق: ${selectedArticle.sources[0]?.url}`);
+  console.log(`تمت إضافة ${selectedArticles.length} مقالات موثّقة بنجاح إلى blog-data.json:`);
+  for (const art of selectedArticles) {
+    console.log(` - "${art.title}" (${art.slug}) ← ${art.sources[0]?.url}`);
+  }
 }
 
 main().catch((error) => {

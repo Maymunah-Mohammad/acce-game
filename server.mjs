@@ -760,6 +760,25 @@ function composeNewsletterSubject(issueNumber, customTitle = '') {
   return cleanCustom ? `${base} — ${cleanCustom}` : base;
 }
 
+/* اختيار أحدث 4 مقالات لم تُرسل في الأعداد السابقة (حتى لا تتكرر المقالات القديمة في العدد الجديد) */
+function getDigestArticlesForIssue(articles) {
+  const all = Array.isArray(articles) ? articles : [];
+  if (all.length === 0) return [];
+  let sentSlugs = new Set();
+  try {
+    sentSlugs = new Set(
+      db.prepare('SELECT slug FROM newsletter_dispatches').all().map((r) => String(r.slug || ''))
+    );
+  } catch {
+    sentSlugs = new Set();
+  }
+  const unsent = all.filter((a) => a && a.slug && !sentSlugs.has(String(a.slug)));
+  if (unsent.length > 0) {
+    return unsent.slice(0, 4);
+  }
+  return all.slice(0, 4);
+}
+
 function buildNewsletterDigestHtml({
   recipientName = 'صديق الوصولية',
   articles = [],
@@ -2532,7 +2551,7 @@ const server = http.createServer(async (req, res) => {
       const sessionUser = getSessionUser(req);
       const canEdit = isOwnerUser(sessionUser);
       const savedGifs = loadSavedSectionGifs();
-      const articles = loadBlogArticles();
+      const articles = getDigestArticlesForIssue(loadBlogArticles());
       const issueNumber = getNextNewsletterIssueNumber();
       const showStudio = reqUrl.searchParams.get('raw') !== '1' && canEdit;
       const html = buildNewsletterDigestHtml({
@@ -2621,7 +2640,7 @@ const server = http.createServer(async (req, res) => {
       } catch {
         body = {};
       }
-      const articles = loadBlogArticles();
+      const articles = getDigestArticlesForIssue(loadBlogArticles());
       const savedGifs = loadSavedSectionGifs();
       const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
       const issueNumber = getNextNewsletterIssueNumber();
@@ -2694,7 +2713,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'لا يوجد مشتركون مفعّلون حالياً.' });
       }
 
-      const articles = loadBlogArticles();
+      const articles = getDigestArticlesForIssue(loadBlogArticles());
       const savedGifs = loadSavedSectionGifs();
       const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
       const issueNumber = getNextNewsletterIssueNumber();
@@ -2741,7 +2760,7 @@ const server = http.createServer(async (req, res) => {
         const insertStmt = db.prepare(
           'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
         );
-        for (const art of articles.slice(0, 4)) {
+        for (const art of articles) {
           if (art && art.slug) insertStmt.run(art.slug, sentCount);
         }
       }
