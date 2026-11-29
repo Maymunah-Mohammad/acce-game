@@ -1445,7 +1445,7 @@ function buildNewsletterDigestHtml({
   const safeUnsub = unsubscribeUrl || `${baseOrigin}/#profile`;
   const issueKey = `issue-${safeIssueNum}`;
   const rateBaseUrl = `${baseOrigin}/api/newsletter/rate?issue=${encodeURIComponent(issueKey)}&rating=`;
-  const emblemUrl = `${baseOrigin}/assets/saudi-emblem.png`;
+  const saudiBannerUrl = `${baseOrigin}/assets/saudi-banner.png`;
 
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -1453,12 +1453,6 @@ function buildNewsletterDigestHtml({
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtmlAttr(fullSubject)}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&display=swap');
-  </style>
 </head>
 <body style="margin:0;padding:24px 12px;background-color:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;color:#1F1638;direction:rtl;text-align:right;">
   ${previewStudio}
@@ -1482,21 +1476,10 @@ function buildNewsletterDigestHtml({
 
     <tr><td style="height:16px;"></td></tr>
 
-    <!-- دعاء الأمن والأمان وشعار السيفين والنخلة -->
+    <!-- شعار السيفين والنخلة ودعاء الأمن والأمان بخط الرقعة (صورة عالية الدقة لضمان ثبات الخط في جميع برامج البريد) -->
     <tr>
-      <td align="center" style="background-color:#FFFFFF;border:1px solid #C6E7D4;border-radius:16px;padding:16px 22px;text-align:center;direction:rtl;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
-          <tr>
-            <td valign="middle" style="padding:0 0 0 14px;">
-              <img src="${escapeHtmlAttr(emblemUrl)}" alt="شعار السيفين والنخلة" width="50" height="55" style="display:block;width:50px;height:auto;border:0;">
-            </td>
-            <td valign="middle" style="text-align:right;direction:rtl;">
-              <p style="margin:0;font-family:'Aref Ruqaa','Traditional Arabic','DecoType Thuluth',serif;font-size:28px;font-weight:700;line-height:1.5;color:#006C35;">
-                رب اجعل هذا البلد آمنا
-              </p>
-            </td>
-          </tr>
-        </table>
+      <td align="center" style="background-color:#FFFFFF;border:1px solid #C6E7D4;border-radius:16px;padding:10px 14px;text-align:center;">
+        <img src="${escapeHtmlAttr(saudiBannerUrl)}" alt="شعار السيفين والنخلة — رب اجعل هذا البلد آمنا" width="540" style="display:block;max-width:100%;width:540px;height:auto;margin:0 auto;border:0;">
       </td>
     </tr>
 
