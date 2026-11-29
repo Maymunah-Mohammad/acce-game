@@ -238,6 +238,13 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (owner_key, article_slug, section_index)
   );
+  CREATE TABLE IF NOT EXISTS newsletter_issues (
+    issue_number INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject TEXT NOT NULL,
+    custom_title TEXT NOT NULL DEFAULT '',
+    recipients_count INTEGER NOT NULL DEFAULT 0,
+    sent_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   CREATE INDEX IF NOT EXISTS idx_scores_player ON scores (name, topic);
   CREATE INDEX IF NOT EXISTS idx_scores_user ON scores (user_id, topic_id);
   CREATE INDEX IF NOT EXISTS idx_users_newsletter ON users (newsletter_opt_in);
@@ -737,6 +744,22 @@ function getNewsletterCategoryStyle(category) {
   return { bg: '#FFF4EB', color: '#9A3412', border: '#FED7AA' };
 }
 
+function getNextNewsletterIssueNumber() {
+  try {
+    const row = db.prepare('SELECT COUNT(*) AS count FROM newsletter_issues').get();
+    return Number(row?.count || 0) + 1;
+  } catch {
+    return 1;
+  }
+}
+
+function composeNewsletterSubject(issueNumber, customTitle = '') {
+  const num = Math.max(1, Number(issueNumber) || 1);
+  const base = `نشرة أخبار الوصولية الرقمية # ${num}`;
+  const cleanCustom = String(customTitle || '').trim();
+  return cleanCustom ? `${base} — ${cleanCustom}` : base;
+}
+
 function buildNewsletterDigestHtml({
   recipientName = 'صديق الوصولية',
   articles = [],
@@ -744,7 +767,13 @@ function buildNewsletterDigestHtml({
   unsubscribeUrl = '',
   isPreview = false,
   savedGifs = {},
+  issueNumber = 1,
+  customTitle = '',
 } = {}) {
+  const safeIssueNum = Math.max(1, Number(issueNumber) || 1);
+  const baseSubject = `نشرة أخبار الوصولية الرقمية # ${safeIssueNum}`;
+  const cleanCustomTitle = String(customTitle || '').trim();
+  const fullSubject = composeNewsletterSubject(safeIssueNum, cleanCustomTitle);
   const firstName = escapeHtmlAttr(
     String(recipientName || 'صديق الوصولية').trim().split(/\s+/)[0] || 'صديق الوصولية'
   );
@@ -936,9 +965,15 @@ function buildNewsletterDigestHtml({
              </a>
            </div>
          </div>
-         <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-           <label for="studio-subject-input" style="font-size:12.5px;font-weight:700;color:#4C1D95;">عنوان الرسالة البريدية:</label>
-           <input type="text" id="studio-subject-input" value="${escapeHtmlAttr(digestArticles[0]?.title ? `ملخّص الوصولية الرقمية: ${digestArticles[0].title}` : 'ملخّص أحدث مقالات الوصولية الرقمية')}" style="flex:1;min-width:240px;padding:7px 11px;border-radius:9px;border:1px solid #D4CBEB;background:#FAF8FF;font-family:inherit;font-size:13px;color:#1F1638;">
+         <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#FAF8FF;border:1px solid #E9E2F8;">
+           <div style="font-size:12.5px;color:#52476B;margin-bottom:6px;">
+             عنوان الإرسال الحالي:
+             <strong id="studio-subject-preview" style="color:#4C1D95;">${escapeHtmlAttr(fullSubject)}</strong>
+           </div>
+           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+             <label for="studio-custom-title-input" style="font-size:12.5px;font-weight:700;color:#4C1D95;">عنوان إضافي اختياري:</label>
+             <input type="text" id="studio-custom-title-input" value="${escapeHtmlAttr(cleanCustomTitle)}" placeholder="اتركيه فارغاً للاكتفاء بـ (${escapeHtmlAttr(baseSubject)}) أو اكتبي عنواناً إضافياً..." style="flex:1;min-width:220px;padding:7px 11px;border-radius:9px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:13px;color:#1F1638;">
+           </div>
          </div>
          <p id="studio-copy-status" role="status" style="margin:8px 0 0;font-size:13px;font-weight:700;color:#0E8A9E;display:none;"></p>
        </aside>`
@@ -950,10 +985,28 @@ function buildNewsletterDigestHtml({
            var saveAllBtn = document.getElementById('studio-save-all-btn');
            var sendTestBtn = document.getElementById('studio-send-test-btn');
            var sendAllBtn = document.getElementById('studio-send-all-btn');
-           var subjectInput = document.getElementById('studio-subject-input');
+           var customTitleInput = document.getElementById('studio-custom-title-input');
+           var subjectPreviewEl = document.getElementById('studio-subject-preview');
+           var heroTitleEl = document.getElementById('newsletter-hero-heading');
+           var baseSubject = ${JSON.stringify(baseSubject)};
            var modeBtn = document.getElementById('studio-mode-btn');
            var copyStatus = document.getElementById('studio-copy-status');
            var hideEditors = false;
+
+           function getCurrentCustomTitle(){
+             return customTitleInput ? customTitleInput.value.trim() : '';
+           }
+
+           function syncSubjectPreview(){
+             var extra = getCurrentCustomTitle();
+             var full = extra ? (baseSubject + ' — ' + extra) : baseSubject;
+             if (subjectPreviewEl) subjectPreviewEl.textContent = full;
+             if (heroTitleEl) heroTitleEl.textContent = extra || baseSubject;
+           }
+
+           if (customTitleInput) {
+             customTitleInput.addEventListener('input', syncSubjectPreview);
+           }
            var quickTopics = [
              { label: 'مندهش', query: 'mind blown' },
              { label: 'تصفيق', query: 'applause' },
@@ -1193,12 +1246,12 @@ function buildNewsletterDigestHtml({
                  var res = await fetch('/api/owner/newsletter/send-test', {
                    method: 'POST',
                    headers: { 'Content-Type': 'application/json' },
-                   body: JSON.stringify({ subject: subjectInput ? subjectInput.value.trim() : '' })
+                   body: JSON.stringify({ customTitle: getCurrentCustomTitle() })
                  });
                  var out = await res.json().catch(function(){ return {}; });
                  if (copyStatus) {
                    copyStatus.textContent = res.ok && out.ok
-                     ? ('تم إرسال النسخة التجريبية بنجاح إلى بريدك عبر ' + (out.provider || 'Brevo') + ' ✓')
+                     ? ('تم إرسال النسخة التجريبية بنجاح بعنوان «' + (out.subject || baseSubject) + '» عبر ' + (out.provider || 'Brevo') + ' ✓')
                      : (out.error || 'تعذّر الإرسال التجريبي.');
                    copyStatus.style.color = res.ok && out.ok ? '#0E8A9E' : '#BE185D';
                    copyStatus.style.display = 'block';
@@ -1226,7 +1279,9 @@ function buildNewsletterDigestHtml({
                  }
                  return;
                }
-               var okConfirm = window.confirm('هل أنتِ متأكدة من اعتماد وإرسال هذه النشرة الآن إلى ' + count + ' مشترك مفعّل؟');
+               var extra = getCurrentCustomTitle();
+               var finalSub = extra ? (baseSubject + ' — ' + extra) : baseSubject;
+               var okConfirm = window.confirm('هل أنتِ متأكدة من اعتماد وإرسال «' + finalSub + '» الآن إلى ' + count + ' مشترك مفعّل؟');
                if (!okConfirm) return;
                sendAllBtn.disabled = true;
                if (copyStatus) {
@@ -1238,12 +1293,17 @@ function buildNewsletterDigestHtml({
                  var res = await fetch('/api/owner/newsletter/send-all', {
                    method: 'POST',
                    headers: { 'Content-Type': 'application/json' },
-                   body: JSON.stringify({ confirm: true, subject: subjectInput ? subjectInput.value.trim() : '' })
+                   body: JSON.stringify({ confirm: true, customTitle: extra })
                  });
                  var out = await res.json().catch(function(){ return {}; });
+                 if (res.ok && out.ok && out.nextIssueNumber) {
+                   baseSubject = 'نشرة أخبار الوصولية الرقمية # ' + out.nextIssueNumber;
+                   if (customTitleInput) customTitleInput.value = '';
+                   syncSubjectPreview();
+                 }
                  if (copyStatus) {
                    copyStatus.textContent = res.ok && out.ok
-                     ? ('تم إرسال النشرة بنجاح إلى ' + out.sentCount + ' من أصل ' + out.totalSubscribers + ' مشترك ✓')
+                     ? ('تم إرسال «' + (out.subject || finalSub) + '» بنجاح إلى ' + out.sentCount + ' من أصل ' + out.totalSubscribers + ' مشترك ✓ (العدد القادم سيحمل رقم # ' + (out.nextIssueNumber || '') + ')')
                      : (out.error || 'تعذّر إرسال النشرة.');
                    copyStatus.style.color = res.ok && out.ok ? '#0E8A9E' : '#BE185D';
                    copyStatus.style.display = 'block';
@@ -1263,7 +1323,7 @@ function buildNewsletterDigestHtml({
     : '';
 
   const safeUnsub = unsubscribeUrl || `${baseOrigin}/#profile`;
-  const issueKey = new Date().toISOString().slice(0, 10);
+  const issueKey = `issue-${safeIssueNum}`;
   const rateBaseUrl = `${baseOrigin}/api/newsletter/rate?issue=${encodeURIComponent(issueKey)}&rating=`;
 
   return `<!DOCTYPE html>
@@ -1271,7 +1331,7 @@ function buildNewsletterDigestHtml({
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>النشرة الدورية — تحدّي الوصولية</title>
+  <title>${escapeHtmlAttr(fullSubject)}</title>
 </head>
 <body style="margin:0;padding:24px 12px;background-color:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;color:#1F1638;direction:rtl;text-align:right;">
   ${previewStudio}
@@ -1281,11 +1341,11 @@ function buildNewsletterDigestHtml({
       <td style="background:linear-gradient(135deg,#6D28D9 0%,#9333EA 55%,#0E8A9E 100%);background-color:#6D28D9;border-radius:20px;padding:28px 26px;text-align:right;direction:rtl;">
         <div style="margin:0 0 10px;">
           <span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:rgba(255,255,255,0.2);color:#FFFFFF;font-size:12px;font-weight:700;">
-            النشرة الدورية للوصولية الرقمية • ${escapeHtmlAttr(issueDate)}
+            ${escapeHtmlAttr(baseSubject)} • ${escapeHtmlAttr(issueDate)}
           </span>
         </div>
-        <h1 style="margin:0 0 8px;font-size:24px;line-height:1.38;color:#FFFFFF;font-weight:700;">
-          الخلاصة الوافية لأحدث أبحاث ومعايير الوصولية الرقمية
+        <h1 id="newsletter-hero-heading" style="margin:0 0 8px;font-size:24px;line-height:1.38;color:#FFFFFF;font-weight:700;">
+          ${escapeHtmlAttr(cleanCustomTitle || baseSubject)}
         </h1>
         <p style="margin:0;font-size:15px;line-height:1.7;color:#F5F0FF;">
           أهلاً ${firstName}، لخّصنا لكِ ولك أهم ما جاء في أحدث مقالاتنا العلمية والتقنية لتستفيد من الفكرة الكاملة مباشرة داخل هذه الرسالة — وللمزيد من التفاصيل تجد رابط المقال والمصدر أسفل كل خلاصة.
@@ -2282,9 +2342,9 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/newsletter/rate' && req.method === 'GET') {
       const rawIssue = (reqUrl.searchParams.get('issue') || '').trim();
-      const issueKey = /^\d{4}-\d{2}-\d{2}$/.test(rawIssue)
+      const issueKey = /^(\d{4}-\d{2}-\d{2}|issue-\d+)$/.test(rawIssue)
         ? rawIssue
-        : new Date().toISOString().slice(0, 10);
+        : `issue-${getNextNewsletterIssueNumber()}`;
       const rawRating = (reqUrl.searchParams.get('rating') || '').trim();
       const ratingLabels = {
         great: 'ممتاز ومفيد جداً',
@@ -2453,8 +2513,9 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/newsletter/preview' && (req.method === 'GET' || req.method === 'HEAD')) {
       const sessionUser = getSessionUser(req);
       const canEdit = isOwnerUser(sessionUser);
-      const savedGifs = loadSavedSectionGifs('global');
+      const savedGifs = loadSavedSectionGifs();
       const articles = loadBlogArticles();
+      const issueNumber = getNextNewsletterIssueNumber();
       const showStudio = reqUrl.searchParams.get('raw') !== '1' && canEdit;
       const html = buildNewsletterDigestHtml({
         recipientName: sessionUser?.name || 'صديق الوصولية',
@@ -2463,6 +2524,7 @@ const server = http.createServer(async (req, res) => {
         unsubscribeUrl: `${origin || 'https://accessibility-game.up.railway.app'}/#profile`,
         isPreview: showStudio,
         savedGifs,
+        issueNumber,
       });
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -2544,9 +2606,10 @@ const server = http.createServer(async (req, res) => {
       const articles = loadBlogArticles();
       const savedGifs = loadSavedSectionGifs();
       const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
-      const subject =
-        (typeof body.subject === 'string' && body.subject.trim()) ||
-        `[تجريبي] ملخّص الوصولية الرقمية: ${articles[0]?.title || 'عدد جديد'}`;
+      const issueNumber = getNextNewsletterIssueNumber();
+      const customTitle =
+        typeof body.customTitle === 'string' ? body.customTitle.trim().slice(0, 160) : '';
+      const subject = composeNewsletterSubject(issueNumber, customTitle);
       const token = getOrCreateNewsletterToken(sessionUser.id);
       const unsubscribeUrl = `${baseOrigin}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
       const html = buildNewsletterDigestHtml({
@@ -2556,6 +2619,8 @@ const server = http.createServer(async (req, res) => {
         unsubscribeUrl,
         isPreview: false,
         savedGifs,
+        issueNumber,
+        customTitle,
       });
 
       try {
@@ -2568,6 +2633,8 @@ const server = http.createServer(async (req, res) => {
         });
         return sendJson(res, 200, {
           ok: true,
+          subject,
+          issueNumber,
           provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
         });
       } catch (err) {
@@ -2612,9 +2679,10 @@ const server = http.createServer(async (req, res) => {
       const articles = loadBlogArticles();
       const savedGifs = loadSavedSectionGifs();
       const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
-      const subject =
-        (typeof body.subject === 'string' && body.subject.trim()) ||
-        `ملخّص الوصولية الرقمية: ${articles[0]?.title || 'عدد جديد'}`;
+      const issueNumber = getNextNewsletterIssueNumber();
+      const customTitle =
+        typeof body.customTitle === 'string' ? body.customTitle.trim().slice(0, 160) : '';
+      const subject = composeNewsletterSubject(issueNumber, customTitle);
 
       let sentCount = 0;
       let failedCount = 0;
@@ -2628,6 +2696,8 @@ const server = http.createServer(async (req, res) => {
           unsubscribeUrl,
           isPreview: false,
           savedGifs,
+          issueNumber,
+          customTitle,
         });
         try {
           await sendEmailViaProvider({
@@ -2644,7 +2714,12 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
+      let nextIssueNumber = issueNumber;
       if (sentCount > 0) {
+        db.prepare(
+          'INSERT INTO newsletter_issues (subject, custom_title, recipients_count) VALUES (?, ?, ?)'
+        ).run(subject, customTitle, sentCount);
+        nextIssueNumber = getNextNewsletterIssueNumber();
         const insertStmt = db.prepare(
           'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
         );
@@ -2655,6 +2730,9 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(res, 200, {
         ok: sentCount > 0,
+        subject,
+        issueNumber,
+        nextIssueNumber,
         sentCount,
         failedCount,
         totalSubscribers: subscribers.length,

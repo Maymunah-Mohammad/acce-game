@@ -778,9 +778,12 @@ export function buildOwnerDashboardHtml({ user }) {
                   return '<div class="note-item"><strong>(' + esc(n.rating) + ')</strong> ' + esc(n.note) + ' <span style="color:#62587D;font-size:0.78rem">— ' + esc(n.createdAt) + '</span></div>';
                 }).join('')
               : '<p style="font-size:0.84rem;color:#62587D;margin:8px 0 0">لا توجد ملاحظات نصية مرفقة لهذا العدد بعد.</p>';
+            var issueLabel = /^issue-(\d+)$/.test(iss.issueKey)
+              ? 'نشرة أخبار الوصولية الرقمية # ' + iss.issueKey.replace('issue-', '')
+              : 'عدد بتاريخ: ' + iss.issueKey;
             return '<div class="stat-box" style="margin-bottom:12px">' +
               '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px">' +
-                '<strong>عدد بتاريخ: <span class="mono">' + esc(iss.issueKey) + '</span></strong>' +
+                '<strong>' + esc(issueLabel) + '</strong>' +
                 '<span class="pill pill-sky">إجمالي الأصوات: ' + iss.total + ' • مؤشر الرضا: ' + iss.satisfactionPct + '%</span>' +
               '</div>' +
               '<div style="display:flex;flex-wrap:wrap;gap:10px;font-size:0.88rem">' +
