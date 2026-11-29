@@ -877,8 +877,11 @@ function buildNewsletterDigestHtml({
            </div>
          </div>
          <p id="studio-copy-status" role="status" style="margin:8px 0 0;font-size:13px;font-weight:700;color:#0E8A9E;display:none;"></p>
-       </aside>
-       <script data-studio-only="1">
+       </aside>`
+    : '';
+
+  const previewStudioScript = isPreview
+    ? `<script data-studio-only="1">
          (function(){
            var copyBtn = document.getElementById('studio-copy-html-btn');
            var modeBtn = document.getElementById('studio-mode-btn');
@@ -1207,6 +1210,7 @@ function buildNewsletterDigestHtml({
       </td>
     </tr>
   </table>
+  ${previewStudioScript}
 </body>
 </html>`;
 }
