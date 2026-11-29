@@ -794,15 +794,35 @@ export function buildOwnerDashboardHtml({ user }) {
           }).join('')
         : '<p style="color:#62587D">لم تُسجَّل تقييمات لأي عدد من النشرة بعد.</p>';
 
+      var q = nl.queue || { dailyLimit: 300, sentToday: 0, remainingToday: 300, activeCampaign: null, recentIssues: [] };
+      var quotaLabel = q.dailyLimit > 0
+        ? (q.remainingToday + ' / ' + q.dailyLimit)
+        : 'مفتوح';
+      var quotaSub = q.dailyLimit > 0
+        ? ('أُرسل اليوم: ' + q.sentToday + ' رسالة (يُرسل الخادم ' + q.dailyLimit + ' يومياً تلقائياً حتى يكتمل الجميع)')
+        : 'لا يوجد حد يومي للإرسال (خطة مدفوعة)';
+      var queueStatusHtml = '';
+      if (q.activeCampaign) {
+        var ac = q.activeCampaign;
+        var pctDone = ac.totalRecipients > 0 ? Math.min(100, Math.round((ac.sentCount / ac.totalRecipients) * 100)) : 0;
+        queueStatusHtml =
+          '<div class="card" style="border-color:#99E2EE;background:#F5FCFD">' +
+            '<div class="card-head"><div><h2>حالة الإرسال التراكمي الجاري الآن</h2>' +
+            '<p class="card-sub">«' + esc(ac.subject) + '» — أُرسل ' + ac.sentCount + ' من أصل ' + ac.totalRecipients + ' مشترك (' + pctDone + '%) • متبقي ' + ac.pendingCount + ' مشترك' + (ac.estimatedDaysLeft > 0 ? ' (يُستكمل تلقائياً خلال ~' + ac.estimatedDaysLeft + ' يوم)' : '') + '.</p></div>' +
+            '<span class="pill pill-sky">جارٍ الإرسال اليومي</span></div>' +
+          '</div>';
+      }
+
       document.getElementById('panel-newsletter').innerHTML =
         '<div class="kpi-grid">' +
           '<div class="kpi"><span class="kpi-label">المشتركون في النشرة البريدية</span><strong class="kpi-val">' + nl.subscribersCount + '</strong><span class="kpi-sub">من أصل ' + c.registeredUsers + ' مستخدم مسجّل (' + nl.optInRatePct + '%)</span></div>' +
-          '<div class="kpi"><span class="kpi-label">توزيع المشتركين حسب المنصة</span><strong class="kpi-val">' + nl.subscribersByProvider.google + ' / ' + nl.subscribersByProvider.linkedin + '</strong><span class="kpi-sub">Google / LinkedIn (الإيميلات محفوظة بالخادم فقط)</span></div>' +
+          '<div class="kpi"><span class="kpi-label">حصة الإرسال اليومية المتبقية (Brevo)</span><strong class="kpi-val">' + esc(quotaLabel) + '</strong><span class="kpi-sub">' + esc(quotaSub) + '</span></div>' +
           '<div class="kpi"><span class="kpi-label">إجمالي تقييمات الأعداد</span><strong class="kpi-val">' + nl.totalRatings + '</strong><span class="kpi-sub">عبر ' + nl.issues.length + ' عدد/أعداد</span></div>' +
-          '<div class="kpi"><span class="kpi-label">قراءات المقالات المسجّلة</span><strong class="kpi-val">' + c.articlesReadTotal + '</strong><span class="kpi-sub">نشاط الفعاليات الجماعية: ' + c.eventsPlayedTotal + '</span></div>' +
+          '<div class="kpi"><span class="kpi-label">توزيع المشتركين حسب المنصة</span><strong class="kpi-val">' + nl.subscribersByProvider.google + ' / ' + nl.subscribersByProvider.linkedin + '</strong><span class="kpi-sub">Google / LinkedIn (الإيميلات محفوظة بالخادم فقط)</span></div>' +
         '</div>' +
+        queueStatusHtml +
         '<div class="card">' +
-          '<div class="card-head"><div><h2>تقييمات كل عدد من النشرة البريدية</h2><p class="card-sub">التقييمات الثلاثية + الملاحظات النصية المرسلة من القرّاء. تُرسل النشرة مباشرة من الخادم دون تصدير أو كشف إيميلات المشتركين.</p></div>' +
+          '<div class="card-head"><div><h2>تقييمات كل عدد من النشرة البريدية</h2><p class="card-sub">التقييمات الثلاثية + الملاحظات النصية المرسلة من القرّاء. تُرسل النشرة مباشرة من الخادم بمعدل ' + (q.dailyLimit > 0 ? q.dailyLimit + ' مشترك/يوم' : 'إرسال كامل') + ' دون تصدير أو كشف إيميلات المشتركين.</p></div>' +
           '<a href="/api/newsletter/preview" class="btn btn-primary">معاينة النشرة وإضافة الـ GIFs والإرسال ←</a></div>' +
           issuesHtml +
         '</div>';

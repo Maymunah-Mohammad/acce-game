@@ -122,6 +122,12 @@ const GIPHY_API_KEY = (process.env.GIPHY_API_KEY || '').trim();
 const NEWSLETTER_FROM_EMAIL = (process.env.NEWSLETTER_FROM_EMAIL || '').trim();
 const NEWSLETTER_FROM_NAME = (process.env.NEWSLETTER_FROM_NAME || 'تحدّي الوصولية').trim();
 const NEWSLETTER_INTERVAL_DAYS = Math.max(1, Number(process.env.NEWSLETTER_INTERVAL_DAYS || 14));
+/* الحد الأقصى اليومي لمزوّد الإرسال (Brevo المجاني = 300 رسالة/يوم — عيّني 0 لاحقاً عند الترقية لإلغاء الحد) */
+const rawDailyLimit = process.env.NEWSLETTER_DAILY_LIMIT;
+const NEWSLETTER_DAILY_LIMIT =
+  rawDailyLimit !== undefined && rawDailyLimit !== ''
+    ? Math.max(0, Math.floor(Number(rawDailyLimit) || 0))
+    : 300;
 const OWNER_EMAILS = new Set(
   (process.env.ADMIN_EMAILS || 'wr.maymunah@gmail.com')
     .split(',')
@@ -243,14 +249,59 @@ db.exec(`
     subject TEXT NOT NULL,
     custom_title TEXT NOT NULL DEFAULT '',
     recipients_count INTEGER NOT NULL DEFAULT 0,
-    sent_at TEXT NOT NULL DEFAULT (datetime('now'))
+    total_recipients INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'completed',
+    articles_json TEXT NOT NULL DEFAULT '[]',
+    base_origin TEXT NOT NULL DEFAULT 'https://accessibility-game.up.railway.app',
+    sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+    completed_at TEXT NOT NULL DEFAULT ''
+  );
+  CREATE TABLE IF NOT EXISTS newsletter_send_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    issue_number INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'skipped', 'failed')),
+    error_message TEXT NOT NULL DEFAULT '',
+    sent_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (issue_number, user_id)
+  );
+  CREATE TABLE IF NOT EXISTS newsletter_daily_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sent_day TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'broadcast',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_scores_player ON scores (name, topic);
   CREATE INDEX IF NOT EXISTS idx_scores_user ON scores (user_id, topic_id);
   CREATE INDEX IF NOT EXISTS idx_users_newsletter ON users (newsletter_opt_in);
   CREATE INDEX IF NOT EXISTS idx_newsletter_ratings_issue ON newsletter_ratings (issue_key, rating);
   CREATE INDEX IF NOT EXISTS idx_newsletter_gifs_owner ON newsletter_section_gifs (owner_key, article_slug);
+  CREATE INDEX IF NOT EXISTS idx_newsletter_queue_status ON newsletter_send_queue (issue_number, status);
+  CREATE INDEX IF NOT EXISTS idx_newsletter_daily_day ON newsletter_daily_log (sent_day);
 `);
+
+/* ترقية أعمدة newsletter_issues بأمان إن كان الجدول موجوداً سابقاً */
+const issueColumns = new Set(
+  db.prepare('PRAGMA table_info(newsletter_issues)').all().map((c) => c.name)
+);
+if (!issueColumns.has('total_recipients')) {
+  db.exec(`ALTER TABLE newsletter_issues ADD COLUMN total_recipients INTEGER NOT NULL DEFAULT 0`);
+}
+if (!issueColumns.has('status')) {
+  db.exec(`ALTER TABLE newsletter_issues ADD COLUMN status TEXT NOT NULL DEFAULT 'completed'`);
+}
+if (!issueColumns.has('articles_json')) {
+  db.exec(`ALTER TABLE newsletter_issues ADD COLUMN articles_json TEXT NOT NULL DEFAULT '[]'`);
+}
+if (!issueColumns.has('base_origin')) {
+  db.exec(
+    `ALTER TABLE newsletter_issues ADD COLUMN base_origin TEXT NOT NULL DEFAULT 'https://accessibility-game.up.railway.app'`
+  );
+}
+if (!issueColumns.has('completed_at')) {
+  db.exec(`ALTER TABLE newsletter_issues ADD COLUMN completed_at TEXT NOT NULL DEFAULT ''`);
+}
 
 /* ترحيل أي GIFs محفوظة سابقاً تحت مفاتيح مستخدمين إلى المفتاح الموحّد global حتى لا تُفقد */
 try {
@@ -788,6 +839,7 @@ function buildNewsletterDigestHtml({
   savedGifs = {},
   issueNumber = 1,
   customTitle = '',
+  queueSummary = null,
 } = {}) {
   const safeIssueNum = Math.max(1, Number(issueNumber) || 1);
   const baseSubject = `نشرة أخبار الوصولية الرقمية # ${safeIssueNum}`;
@@ -976,12 +1028,31 @@ function buildNewsletterDigestHtml({
     })
     .join('');
 
+  const quotaInfo = queueSummary || {
+    dailyLimit: NEWSLETTER_DAILY_LIMIT,
+    sentToday: 0,
+    remainingToday: NEWSLETTER_DAILY_LIMIT > 0 ? NEWSLETTER_DAILY_LIMIT : null,
+    activeCampaign: null,
+  };
+  const activeCamp = quotaInfo.activeCampaign || null;
+  const quotaBadgeText =
+    quotaInfo.dailyLimit > 0
+      ? `حصة الإرسال اليومية المتبقية (Brevo): ${quotaInfo.remainingToday} / ${quotaInfo.dailyLimit} رسالة`
+      : 'وضع الإرسال المفتوح (بدون حد يومي)';
+  const activeCampHtml = activeCamp
+    ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#E6F7FA;border:1px solid #99E2EE;color:#0B5563;font-size:12.5px;line-height:1.65;">
+         <strong>إرسال تراكمي قيد الاستكمال تلقائياً:</strong>
+         «${escapeHtmlAttr(activeCamp.subject)}» — تم إرسال <strong>${activeCamp.sentCount}</strong> من أصل <strong>${activeCamp.totalRecipients}</strong> مشترك
+         (متبقي <strong>${activeCamp.pendingCount}</strong> مشترك${activeCamp.estimatedDaysLeft > 0 ? ` • يُستكمل تلقائياً خلال ~${activeCamp.estimatedDaysLeft} يوم بمعدل ${quotaInfo.dailyLimit} مشترك يومياً` : ''}).
+       </div>`
+    : '';
+
   const previewStudio = isPreview
     ? `<aside id="newsletter-preview-studio" data-studio-only="1" style="max-width:640px;margin:0 auto 18px;padding:14px 18px;background-color:#FFFFFF;border:2px solid #C4B5FD;border-radius:16px;font-size:13.5px;color:#1F1638;text-align:right;direction:rtl;box-shadow:0 8px 24px rgba(109,40,217,0.08);">
          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
            <div>
              <strong style="font-size:15px;color:#5B21B6;">معاينة النشرة الدورية (الحفظ التلقائي للـ GIFs مفعّل)</strong>
-             <p style="margin:3px 0 0;font-size:12.5px;color:#52476B;">أضيفي الـ GIF مباشرة من داخل كل قسم في المقالات أدناه — يُحفظ تلقائياً في قاعدة البيانات ويبقى محفوظاً عند تحديث الصفحة.</p>
+             <p style="margin:3px 0 0;font-size:12.5px;color:#52476B;">${escapeHtmlAttr(quotaBadgeText)} — إذا زاد عدد المشتركين عن الحد اليومي، يُرسل الخادم ${quotaInfo.dailyLimit > 0 ? quotaInfo.dailyLimit : 'الجميع'} يومياً تلقائياً حتى يكتمل الجميع.</p>
            </div>
            <div style="display:flex;flex-wrap:wrap;gap:8px;">
              <button type="button" id="studio-save-all-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#0E8A9E;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
@@ -990,8 +1061,8 @@ function buildNewsletterDigestHtml({
              <button type="button" id="studio-send-test-btn" style="padding:9px 14px;border-radius:10px;border:1.5px solid #6D28D9;background:#FFFFFF;color:#5B21B6;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
                إرسال تجريبي لبريدي
              </button>
-             <button type="button" id="studio-send-all-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
-               اعتماد وإرسال للمشتركين الآن
+             <button type="button" id="studio-send-all-btn" ${activeCamp ? 'disabled title="يوجد عدد قيد الإرسال التراكمي حالياً"' : ''} style="padding:9px 14px;border-radius:10px;border:none;background:${activeCamp ? '#A78BFA' : '#6D28D9'};color:#FFFFFF;font-weight:700;font-size:13px;cursor:${activeCamp ? 'not-allowed' : 'pointer'};font-family:inherit;">
+               ${activeCamp ? 'جارٍ إكمال إرسال العدد السابق...' : 'اعتماد وإرسال للمشتركين الآن'}
              </button>
              <button type="button" id="studio-mode-btn" style="padding:9px 13px;border-radius:10px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
                إخفاء أزرار التعديل للمعاينة
@@ -1001,6 +1072,7 @@ function buildNewsletterDigestHtml({
              </a>
            </div>
          </div>
+         ${activeCampHtml}
          <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#FAF8FF;border:1px solid #E9E2F8;">
            <div style="font-size:12.5px;color:#52476B;margin-bottom:6px;">
              عنوان الإرسال الحالي:
@@ -1317,11 +1389,15 @@ function buildNewsletterDigestHtml({
                }
                var extra = getCurrentCustomTitle();
                var finalSub = extra ? (baseSubject + ' — ' + extra) : baseSubject;
-               var okConfirm = window.confirm('هل أنتِ متأكدة من اعتماد وإرسال «' + finalSub + '» الآن إلى ' + count + ' مشترك مفعّل؟');
+               var dailyLim = ${JSON.stringify(NEWSLETTER_DAILY_LIMIT)};
+               var batchNote = (dailyLim > 0 && count > dailyLim)
+                 ? ('\\n\\nملاحظة: الحد اليومي لمزوّد البريد هو ' + dailyLim + ' رسالة/يوم؛ سيتم إرسال الدفعة الأولى اليوم وسيُكمل الخادم إرسال البقية تلقائياً بمعدل ' + dailyLim + ' مشترك يومياً حتى يكتمل الجميع.')
+                 : '';
+               var okConfirm = window.confirm('هل أنتِ متأكدة من اعتماد وإرسال «' + finalSub + '» الآن إلى ' + count + ' مشترك مفعّل؟' + batchNote);
                if (!okConfirm) return;
                sendAllBtn.disabled = true;
                if (copyStatus) {
-                 copyStatus.textContent = 'جارٍ إرسال النشرة مباشرة من الخادم إلى ' + count + ' مشترك...';
+                 copyStatus.textContent = 'جارٍ إرسال النشرة مباشرة من الخادم...';
                  copyStatus.style.color = '#6D28D9';
                  copyStatus.style.display = 'block';
                }
@@ -1338,9 +1414,17 @@ function buildNewsletterDigestHtml({
                    syncSubjectPreview();
                  }
                  if (copyStatus) {
-                   copyStatus.textContent = res.ok && out.ok
-                     ? ('تم إرسال «' + (out.subject || finalSub) + '» بنجاح إلى ' + out.sentCount + ' من أصل ' + out.totalSubscribers + ' مشترك ✓ (العدد القادم سيحمل رقم # ' + (out.nextIssueNumber || '') + ')')
-                     : (out.error || 'تعذّر إرسال النشرة.');
+                   if (res.ok && out.ok) {
+                     if (out.remainingPending > 0) {
+                       copyStatus.textContent =
+                         'تم اعتماد «' + (out.subject || finalSub) + '» وإرسال الدفعة الأولى (' + out.sentCount + ' من أصل ' + out.totalSubscribers + ' مشترك) ✓ — سيكمل الخادم تلقائياً إرسال الـ ' + out.remainingPending + ' المتبقين بمعدل ' + (out.dailyLimit || 300) + ' مشترك يومياً حتى يكتمل الجميع.';
+                     } else {
+                       copyStatus.textContent =
+                         'تم إرسال «' + (out.subject || finalSub) + '» بنجاح إلى جميع المشتركين (' + out.sentCount + ' من أصل ' + out.totalSubscribers + ') ✓ (العدد القادم سيحمل رقم # ' + (out.nextIssueNumber || '') + ')';
+                     }
+                   } else {
+                     copyStatus.textContent = out.error || 'تعذّر إرسال النشرة.';
+                   }
                    copyStatus.style.color = res.ok && out.ok ? '#0E8A9E' : '#BE185D';
                    copyStatus.style.display = 'block';
                  }
@@ -1515,75 +1599,299 @@ async function sendEmailViaProvider({ to, toName, subject, html, unsubscribeUrl 
   return false;
 }
 
-async function runScheduledNewsletterCheck() {
-  if (!hasEmailProvider) return;
+function getTodayUtcKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getEmailsSentToday() {
   try {
-    const lastDispatch = db
-      .prepare('SELECT MAX(sent_at) AS last_sent FROM newsletter_dispatches')
+    const row = db
+      .prepare('SELECT COUNT(*) AS count FROM newsletter_daily_log WHERE sent_day = ?')
+      .get(getTodayUtcKey());
+    return Number(row?.count || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function getRemainingDailyQuota() {
+  if (NEWSLETTER_DAILY_LIMIT <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(0, NEWSLETTER_DAILY_LIMIT - getEmailsSentToday());
+}
+
+function recordDailyEmailSend(kind = 'broadcast') {
+  try {
+    db.prepare('INSERT INTO newsletter_daily_log (sent_day, kind) VALUES (?, ?)').run(
+      getTodayUtcKey(),
+      kind
+    );
+  } catch {
+    /* تجاهل */
+  }
+}
+
+function isProviderQuotaError(errMsg = '') {
+  const m = String(errMsg || '').toLowerCase();
+  return (
+    m.includes('http 429') ||
+    m.includes('too many requests') ||
+    m.includes('not_enough_credits') ||
+    m.includes('daily limit') ||
+    m.includes('quota')
+  );
+}
+
+function getNewsletterQueueSummary() {
+  const sentToday = getEmailsSentToday();
+  const remainingToday =
+    NEWSLETTER_DAILY_LIMIT > 0 ? Math.max(0, NEWSLETTER_DAILY_LIMIT - sentToday) : null;
+
+  let activeCampaign = null;
+  let recentIssues = [];
+  try {
+    const activeRow = db
+      .prepare(
+        `SELECT issue_number, subject, custom_title, recipients_count, total_recipients, status, sent_at
+         FROM newsletter_issues
+         WHERE status = 'sending'
+         ORDER BY issue_number ASC
+         LIMIT 1`
+      )
       .get();
-    if (lastDispatch && lastDispatch.last_sent) {
-      const elapsedDays =
-        (Date.now() - Date.parse(`${lastDispatch.last_sent}Z`)) / (1000 * 60 * 60 * 24);
-      if (Number.isFinite(elapsedDays) && elapsedDays < NEWSLETTER_INTERVAL_DAYS) {
-        return;
-      }
+
+    if (activeRow) {
+      const counts = db
+        .prepare(
+          `SELECT
+             SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_c,
+             SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_c,
+             SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_c,
+             COUNT(*) AS total_c
+           FROM newsletter_send_queue
+           WHERE issue_number = ?`
+        )
+        .get(activeRow.issue_number);
+
+      const pendingCount = Number(counts?.pending_c || 0);
+      const sentCount = Number(counts?.sent_c || activeRow.recipients_count || 0);
+      const totalRecipients = Number(counts?.total_c || activeRow.total_recipients || sentCount);
+      const failedCount = Number(counts?.failed_c || 0);
+      const estimatedDaysLeft =
+        NEWSLETTER_DAILY_LIMIT > 0 && pendingCount > 0
+          ? Math.ceil(pendingCount / NEWSLETTER_DAILY_LIMIT)
+          : 0;
+
+      activeCampaign = {
+        issueNumber: Number(activeRow.issue_number),
+        subject: activeRow.subject,
+        totalRecipients,
+        sentCount,
+        pendingCount,
+        failedCount,
+        startedAt: activeRow.sent_at,
+        estimatedDaysLeft,
+      };
     }
 
-    const sentSlugs = new Set(
-      db.prepare('SELECT slug FROM newsletter_dispatches').all().map((r) => r.slug)
-    );
-    const unsentArticles = loadBlogArticles().filter((a) => a && a.slug && !sentSlugs.has(a.slug));
-    if (unsentArticles.length === 0) return;
-
-    const subscribers = db
+    recentIssues = db
       .prepare(
-        `SELECT id, name, email, newsletter_token
-         FROM users
-         WHERE newsletter_opt_in = 1 AND email != ''`
+        `SELECT issue_number, subject, recipients_count, total_recipients, status, sent_at, completed_at
+         FROM newsletter_issues
+         ORDER BY issue_number DESC
+         LIMIT 6`
       )
-      .all();
-    if (subscribers.length === 0) return;
+      .all()
+      .map((r) => ({
+        issueNumber: Number(r.issue_number),
+        subject: r.subject,
+        sentCount: Number(r.recipients_count || 0),
+        totalRecipients: Number(r.total_recipients || r.recipients_count || 0),
+        status: r.status || 'completed',
+        sentAt: r.sent_at,
+        completedAt: r.completed_at || '',
+      }));
+  } catch {
+    /* تجاهل */
+  }
 
-    const baseOrigin = 'https://accessibility-game.up.railway.app';
-    const batchArticles = unsentArticles.slice(0, 4);
-    const subject = `ملخّص الوصولية الرقمية: ${batchArticles[0].title}`;
-    let sentCount = 0;
+  return {
+    dailyLimit: NEWSLETTER_DAILY_LIMIT,
+    sentToday,
+    remainingToday,
+    activeCampaign,
+    recentIssues,
+  };
+}
 
-    for (const sub of subscribers) {
-      const token = sub.newsletter_token || getOrCreateNewsletterToken(sub.id);
+let isProcessingNewsletterQueue = false;
+
+/* معالج الدفعات اليومية (300 مشترك/يوم): يُكمل فقط الأعداد المعتمدة سابقاً حتى تصل للجميع دون تكرار */
+async function processNewsletterSendQueue() {
+  if (!hasEmailProvider || isProcessingNewsletterQueue) {
+    return { skipped: true, sentCount: 0, failedCount: 0, remainingPending: 0, quotaReached: false };
+  }
+
+  isProcessingNewsletterQueue = true;
+  let sentCount = 0;
+  let failedCount = 0;
+  let quotaReached = false;
+  let activeIssueNumber = null;
+
+  try {
+    const activeIssue = db
+      .prepare(
+        `SELECT issue_number, subject, custom_title, articles_json, base_origin
+         FROM newsletter_issues
+         WHERE status = 'sending'
+         ORDER BY issue_number ASC
+         LIMIT 1`
+      )
+      .get();
+
+    if (!activeIssue) {
+      return { skipped: false, sentCount: 0, failedCount: 0, remainingPending: 0, quotaReached: false };
+    }
+
+    activeIssueNumber = Number(activeIssue.issue_number);
+    const remainingQuota = getRemainingDailyQuota();
+    if (remainingQuota <= 0) {
+      const pendingRow = db
+        .prepare(
+          "SELECT COUNT(*) AS c FROM newsletter_send_queue WHERE issue_number = ? AND status = 'pending'"
+        )
+        .get(activeIssueNumber);
+      return {
+        skipped: false,
+        issueNumber: activeIssueNumber,
+        sentCount: 0,
+        failedCount: 0,
+        remainingPending: Number(pendingRow?.c || 0),
+        quotaReached: true,
+      };
+    }
+
+    const batchLimit = Number.isFinite(remainingQuota) ? remainingQuota : 10000;
+    const pendingRows = db
+      .prepare(
+        `SELECT q.id AS queue_id, q.user_id, u.name, u.email, u.newsletter_token, u.newsletter_opt_in
+         FROM newsletter_send_queue q
+         LEFT JOIN users u ON u.id = q.user_id
+         WHERE q.issue_number = ? AND q.status = 'pending'
+         ORDER BY q.id ASC
+         LIMIT ?`
+      )
+      .all(activeIssueNumber, batchLimit);
+
+    let snapshotArticles = [];
+    try {
+      const parsed = JSON.parse(activeIssue.articles_json || '[]');
+      if (Array.isArray(parsed) && parsed.length > 0) snapshotArticles = parsed;
+    } catch {
+      snapshotArticles = [];
+    }
+    if (snapshotArticles.length === 0) {
+      snapshotArticles = getDigestArticlesForIssue(loadBlogArticles());
+    }
+
+    const savedGifs = loadSavedSectionGifs();
+    const baseOrigin = activeIssue.base_origin || 'https://accessibility-game.up.railway.app';
+
+    for (const row of pendingRows) {
+      if (getRemainingDailyQuota() <= 0) {
+        quotaReached = true;
+        break;
+      }
+
+      if (!row.email || Number(row.newsletter_opt_in) !== 1) {
+        db.prepare(
+          "UPDATE newsletter_send_queue SET status = 'skipped', sent_at = datetime('now') WHERE id = ?"
+        ).run(row.queue_id);
+        continue;
+      }
+
+      const token = row.newsletter_token || getOrCreateNewsletterToken(row.user_id);
       const unsubscribeUrl = `${baseOrigin}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
       const html = buildNewsletterDigestHtml({
-        recipientName: sub.name,
-        articles: batchArticles,
+        recipientName: row.name,
+        articles: snapshotArticles,
         baseOrigin,
         unsubscribeUrl,
         isPreview: false,
+        savedGifs,
+        issueNumber: activeIssueNumber,
+        customTitle: activeIssue.custom_title || '',
       });
+
       try {
         await sendEmailViaProvider({
-          to: sub.email,
-          toName: sub.name,
-          subject,
+          to: row.email,
+          toName: row.name,
+          subject: activeIssue.subject,
           html,
           unsubscribeUrl,
         });
+        db.prepare(
+          "UPDATE newsletter_send_queue SET status = 'sent', sent_at = datetime('now') WHERE id = ?"
+        ).run(row.queue_id);
+        recordDailyEmailSend('broadcast');
+        db.prepare(
+          'UPDATE newsletter_issues SET recipients_count = recipients_count + 1 WHERE issue_number = ?'
+        ).run(activeIssueNumber);
         sentCount += 1;
       } catch (err) {
-        console.error(`فشل إرسال النشرة للمشترك #${sub.id}:`, err.message);
+        const errMsg = String(err?.message || 'خطأ غير معروف');
+        if (isProviderQuotaError(errMsg)) {
+          quotaReached = true;
+          console.warn(`بلغ مزوّد البريد الحد اليومي أثناء العدد #${activeIssueNumber} — سيُستكمل تلقائياً غداً.`);
+          break;
+        }
+        failedCount += 1;
+        db.prepare(
+          "UPDATE newsletter_send_queue SET status = 'failed', error_message = ?, sent_at = datetime('now') WHERE id = ?"
+        ).run(errMsg.slice(0, 300), row.queue_id);
+        console.error(`فشل إرسال العدد #${activeIssueNumber} للمشترك #${row.user_id}:`, errMsg);
       }
     }
 
-    if (sentCount > 0) {
-      const insertStmt = db.prepare(
-        'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
+    const leftRow = db
+      .prepare(
+        "SELECT COUNT(*) AS c FROM newsletter_send_queue WHERE issue_number = ? AND status = 'pending'"
+      )
+      .get(activeIssueNumber);
+    const remainingPending = Number(leftRow?.c || 0);
+
+    if (remainingPending === 0) {
+      db.prepare(
+        "UPDATE newsletter_issues SET status = 'completed', completed_at = datetime('now') WHERE issue_number = ?"
+      ).run(activeIssueNumber);
+      console.log(`اكتمل إرسال العدد #${activeIssueNumber} لجميع المشتركين بنجاح.`);
+    } else if (sentCount > 0) {
+      console.log(
+        `أُرسلت دفعة اليوم للعدد #${activeIssueNumber} (${sentCount} مشترك) — متبقي ${remainingPending} مشترك للدفعات اليومية القادمة.`
       );
-      for (const art of batchArticles) {
-        insertStmt.run(art.slug, sentCount);
-      }
-      console.log(`تم إرسال النشرة الدورية بنجاح إلى ${sentCount} مشترك (${batchArticles.length} مقالات).`);
     }
+
+    return {
+      skipped: false,
+      issueNumber: activeIssueNumber,
+      sentCount,
+      failedCount,
+      remainingPending,
+      quotaReached: quotaReached || (remainingPending > 0 && getRemainingDailyQuota() <= 0),
+    };
   } catch (err) {
-    console.error('خطأ في جدولة النشرة الدورية:', err.message);
+    console.error('خطأ في معالجة دفعات النشرة اليومية:', err.message);
+    return {
+      skipped: false,
+      issueNumber: activeIssueNumber,
+      sentCount,
+      failedCount,
+      remainingPending: 0,
+      quotaReached,
+      error: err.message,
+    };
+  } finally {
+    isProcessingNewsletterQueue = false;
   }
 }
 
@@ -2562,6 +2870,7 @@ const server = http.createServer(async (req, res) => {
         isPreview: showStudio,
         savedGifs,
         issueNumber,
+        queueSummary: showStudio ? getNewsletterQueueSummary() : null,
       });
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -2595,7 +2904,9 @@ const server = http.createServer(async (req, res) => {
       const sessionUser = getSessionUser(req);
       if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
       if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
-      return sendJson(res, 200, buildOwnerAnalyticsPayload(db));
+      const payload = buildOwnerAnalyticsPayload(db);
+      payload.newsletter.queue = getNewsletterQueueSummary();
+      return sendJson(res, 200, payload);
     }
 
     if (pathname === '/api/owner/export/research.csv' && req.method === 'GET') {
@@ -2660,6 +2971,12 @@ const server = http.createServer(async (req, res) => {
         customTitle,
       });
 
+      if (getRemainingDailyQuota() <= 0) {
+        return sendJson(res, 429, {
+          error: `استُنفدت حصة الإرسال اليومية (${NEWSLETTER_DAILY_LIMIT} رسالة/يوم) — يمكنكِ تجربة الإرسال مجدداً بعد تجدّد الحصة غداً.`,
+        });
+      }
+
       try {
         await sendEmailViaProvider({
           to: sessionUser.email,
@@ -2668,10 +2985,13 @@ const server = http.createServer(async (req, res) => {
           html,
           unsubscribeUrl,
         });
+        recordDailyEmailSend('test');
         return sendJson(res, 200, {
           ok: true,
           subject,
           issueNumber,
+          remainingToday:
+            NEWSLETTER_DAILY_LIMIT > 0 ? getRemainingDailyQuota() : null,
           provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
         });
       } catch (err) {
@@ -2701,11 +3021,19 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'يتطلب الإرسال تأكيداً صريحاً من المدير.' });
       }
 
+      const existingActive = getNewsletterQueueSummary().activeCampaign;
+      if (existingActive) {
+        return sendJson(res, 409, {
+          error: `يوجد حالياً عدد قيد الإرسال التراكمي («${existingActive.subject}»: تم إرسال ${existingActive.sentCount} من ${existingActive.totalRecipients}، متبقي ${existingActive.pendingCount}). سيُكمله الخادم تلقائياً بمعدل ${NEWSLETTER_DAILY_LIMIT} مشترك يومياً.`,
+        });
+      }
+
       const subscribers = db
         .prepare(
           `SELECT id, name, email, newsletter_token
            FROM users
-           WHERE newsletter_opt_in = 1 AND email != ''`
+           WHERE newsletter_opt_in = 1 AND email != ''
+           ORDER BY id ASC`
         )
         .all();
 
@@ -2714,64 +3042,49 @@ const server = http.createServer(async (req, res) => {
       }
 
       const articles = getDigestArticlesForIssue(loadBlogArticles());
-      const savedGifs = loadSavedSectionGifs();
       const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
       const issueNumber = getNextNewsletterIssueNumber();
       const customTitle =
         typeof body.customTitle === 'string' ? body.customTitle.trim().slice(0, 160) : '';
       const subject = composeNewsletterSubject(issueNumber, customTitle);
 
-      let sentCount = 0;
-      let failedCount = 0;
+      /* حفظ العدد وجدولة جميع المشتركين في قائمة الإرسال اليومي (300/يوم) */
+      const issueInsert = db
+        .prepare(
+          `INSERT INTO newsletter_issues
+             (subject, custom_title, recipients_count, total_recipients, status, articles_json, base_origin)
+           VALUES (?, ?, 0, ?, 'sending', ?, ?)`
+        )
+        .run(subject, customTitle, subscribers.length, JSON.stringify(articles), baseOrigin);
+
+      const createdIssueNumber = Number(issueInsert.lastInsertRowid || issueNumber);
+      const enqueueStmt = db.prepare(
+        "INSERT OR IGNORE INTO newsletter_send_queue (issue_number, user_id, status) VALUES (?, ?, 'pending')"
+      );
       for (const sub of subscribers) {
-        const token = sub.newsletter_token || getOrCreateNewsletterToken(sub.id);
-        const unsubscribeUrl = `${baseOrigin}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
-        const html = buildNewsletterDigestHtml({
-          recipientName: sub.name,
-          articles,
-          baseOrigin,
-          unsubscribeUrl,
-          isPreview: false,
-          savedGifs,
-          issueNumber,
-          customTitle,
-        });
-        try {
-          await sendEmailViaProvider({
-            to: sub.email,
-            toName: sub.name,
-            subject,
-            html,
-            unsubscribeUrl,
-          });
-          sentCount += 1;
-        } catch (err) {
-          failedCount += 1;
-          console.error(`فشل إرسال النشرة للمشترك #${sub.id}:`, err.message);
-        }
+        enqueueStmt.run(createdIssueNumber, sub.id);
       }
 
-      let nextIssueNumber = issueNumber;
-      if (sentCount > 0) {
-        db.prepare(
-          'INSERT INTO newsletter_issues (subject, custom_title, recipients_count) VALUES (?, ?, ?)'
-        ).run(subject, customTitle, sentCount);
-        nextIssueNumber = getNextNewsletterIssueNumber();
-        const insertStmt = db.prepare(
-          'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
-        );
-        for (const art of articles) {
-          if (art && art.slug) insertStmt.run(art.slug, sentCount);
-        }
+      const dispatchStmt = db.prepare(
+        'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
+      );
+      for (const art of articles) {
+        if (art && art.slug) dispatchStmt.run(art.slug, subscribers.length);
       }
+
+      /* تنفيذ دفعة اليوم فوراً (حتى الحد اليومي المتبقي من الـ 300) */
+      const batchResult = await processNewsletterSendQueue();
+      const nextIssueNumber = getNextNewsletterIssueNumber();
 
       return sendJson(res, 200, {
-        ok: sentCount > 0,
+        ok: batchResult.sentCount > 0 || batchResult.remainingPending > 0,
         subject,
-        issueNumber,
+        issueNumber: createdIssueNumber,
         nextIssueNumber,
-        sentCount,
-        failedCount,
+        sentCount: batchResult.sentCount,
+        failedCount: batchResult.failedCount,
+        remainingPending: batchResult.remainingPending,
+        dailyLimit: NEWSLETTER_DAILY_LIMIT,
         totalSubscribers: subscribers.length,
         provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
       });
@@ -3297,5 +3610,17 @@ server.listen(PORT, HOST, () => {
   console.log(`Accessibility Game server listening on http://${HOST}:${PORT}`);
   console.log(`Persistent storage directory: ${DATA_DIR}`);
   console.log(`OAuth providers configured -> Google: ${hasGoogleAuth}, LinkedIn: ${hasLinkedInAuth}`);
-  console.log('Newsletter auto-send is DISABLED — manual preview & approval required before sending.');
+  console.log(
+    `Newsletter manual approval required | Daily batch cap: ${NEWSLETTER_DAILY_LIMIT > 0 ? `${NEWSLETTER_DAILY_LIMIT}/day` : 'unlimited'}`
+  );
+
+  /* استكمال الدفعات اليومية (300 مشترك/يوم) تلقائياً للأعداد المعتمدة مسبقاً فقط */
+  if (hasEmailProvider) {
+    setTimeout(() => {
+      processNewsletterSendQueue().catch(() => {});
+    }, 15_000);
+    setInterval(() => {
+      processNewsletterSendQueue().catch(() => {});
+    }, 15 * 60 * 1000);
+  }
 });
