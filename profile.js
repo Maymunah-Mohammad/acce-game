@@ -21,6 +21,7 @@
     'media-images': 'الوسائط',
     'input-gestures': 'الإدخال',
     'touch-targets': 'اللمس',
+    'arabic-rtl': 'العربية RTL',
   };
 
   const EVENT_CHECKLIST_ITEMS = [
@@ -233,8 +234,8 @@
     const completedCount = Object.keys(masteryByTopicId).length;
     const summaryText =
       completedCount > 0
-        ? `مخطّط نجمة يوضح مستواك عبر 10 محاور للوصولية الرقمية، أتممت منها ${completedCount} محاور.`
-        : 'مخطّط نجمة لـ 10 محاور للوصولية الرقمية؛ ابدأ أول تحدّي ليمتلئ المخطّط بنتائجك.';
+        ? `مخطّط نجمة يوضح مستواك عبر ${topics.length} محاور للوصولية الرقمية، أتممت منها ${completedCount} محاور.`
+        : `مخطّط نجمة لـ ${topics.length} محاور للوصولية الرقمية؛ ابدأ أول تحدّي ليمتلئ المخطّط بنتائجك.`;
 
     return `
       <svg
@@ -461,7 +462,7 @@
     const linkedInShareText = currentUser
       ? [
           `📊 استعرض مستواي في لعبة «تحدّي الوصولية» لمعايير WCAG 2.2!`,
-          `🏅 المستوى: ${level.title} (${completedCount} من 10 محاور مكتملة${avgAccuracy ? ` • متوسط الدقة ${avgAccuracy}%` : ''}${rank ? ` • المركز #${rank} في لوحة الصدارة` : ''})`,
+          `🏅 المستوى: ${level.title} (${completedCount} من ${topics.length} محاور مكتملة${avgAccuracy ? ` • متوسط الدقة ${avgAccuracy}%` : ''}${rank ? ` • المركز #${rank} في لوحة الصدارة` : ''})`,
           `🧭 المحور الأبرز: ${standoutTopicName}`,
           `شاهد خريطة مهاراتي أو اختبر نفسك الآن:`,
           publicProfileUrl,
@@ -598,7 +599,7 @@
           <dl class="profile-kpis" aria-label="إحصائياتك الأساسية">
             <div class="profile-kpi">
               <dt>المحاور المكتملة</dt>
-              <dd>${completedCount} <span>من 10</span></dd>
+              <dd>${completedCount} <span>من ${topics.length}</span></dd>
             </div>
             <div class="profile-kpi">
               <dt>ترتيبك في الصدارة</dt>
@@ -866,7 +867,7 @@
         <section class="profile-card" aria-labelledby="topics-mastery-heading">
           <div class="profile-card-head">
             <div>
-              <h2 id="topics-mastery-heading" class="profile-card-title">تقدّمك في المحاور العشرة</h2>
+              <h2 id="topics-mastery-heading" class="profile-card-title">تقدّمك في المحاور الـ ${topics.length}</h2>
               <p class="profile-card-sub">نظرة سريعة على حالة كل محور من محاور WCAG 2.2.</p>
             </div>
             <a href="#challenges" class="btn btn-secondary">كل التحديات</a>
@@ -1051,7 +1052,7 @@
           <dl class="profile-kpis" aria-label="الإنجازات العامة">
             <div class="profile-kpi">
               <dt>المحاور المكتملة</dt>
-              <dd>${data.stats.topicsCompleted} <span>من 10</span></dd>
+              <dd>${data.stats.topicsCompleted} <span>من ${topics.length}</span></dd>
             </div>
             <div class="profile-kpi">
               <dt>المركز في الصدارة</dt>

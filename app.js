@@ -213,6 +213,38 @@
         'تطبيق الحد الأدنى المعتمد في WCAG 2.2 والوصول للمقاس المريح 44×44 بكسل.',
       ],
     },
+    {
+      id: 'arabic-rtl',
+      ar: 'الوصولية العربية والـ RTL',
+      en: 'Arabic & RTL Accessibility',
+      count: 6,
+      duration: '4 دقائق',
+      isCommunityNew: true,
+      tribute: {
+        badge: 'برعاية اقتراح مجتمعي',
+        prefix: 'برعاية اقتراح الأستاذ',
+        name: 'Mohamed Elabbasy',
+        credentials: 'NN/G • PMP',
+        avatar: 'assets/tribute-mohamed-elabbasy.jpg',
+        url: 'https://www.linkedin.com/in/maelabbasy/',
+        note: 'أُضيف هذا المحور استلهاماً من اقتراحه القيّم حول فصل ارتفاع السطر العربي وتحديات الوصولية في واجهات الـ RTL.',
+      },
+      desc: 'ارتفاع السطر العربي، سلامة اتصال الحروف، عكس الأسهم، وعزل النصوص ثنائية الاتجاه.',
+      definition:
+        'محور عربي مخصّص يعالج أبرز تحديات الوصولية اليومية في واجهات اليمين-إلى-اليسار (RTL) والنص العربي، مثل ارتفاع السطر والتشكيل وتباعد الأحرف والاتجاه المزدوج (BiDi) وتنسيق النماذج.',
+      focusAreas: [
+        'فصل ارتفاع السطر العربي عن اللاتيني (Arabic Line Height)',
+        'تجنّب تقطّع الحروف العربية بسبب تباعد الأحرف (Letter Spacing)',
+        'عكس الأسهم ومسارات التنقّل والخطوات في RTL',
+        'عزل الأرقام والأكواد والنصوص الإنجليزية المختلطة (BiDi)',
+        'المحاذاة لليمين مقابل الضبط الكامل وتنسيق أيقونات النماذج',
+      ],
+      outcomes: [
+        'ضبط Design Tokens خاصة بالنص العربي لراحة القراءة دون تداخل التشكيل والحروف.',
+        'اكتشاف أخطاء عكس الاتجاه وتداخل الأيقونات وتبعثر الأرقام في الواجهات المعرّبة.',
+        'بناء واجهات عربية أصيلة وسهلة القراءة متوافقة مع WCAG 2.2 وخصائص CSS المنطقية.',
+      ],
+    },
   ];
 
   /* لوحة الصدارة الاحتياطية (فارغة — تعرض نتائج اللاعبين الحقيقيين فقط) */
@@ -1147,7 +1179,60 @@
     menuToggleBtn.setAttribute('aria-label', isOpen ? 'إغلاق قائمة التنقل' : 'فتح قائمة التنقل');
   }
 
-  /* بناء بطاقات المحاور العشرة في الصفحة الرئيسية */
+  /* بطاقة الإهداء والتقدير للمحاور المُضافة باقتراحات مجتمعية */
+  function buildTopicTributeHtml(topic, { compact = false } = {}) {
+    if (!topic || !topic.tribute) return '';
+    const tr = topic.tribute;
+    if (compact) {
+      return `
+        <a
+          href="${escapeHtml(tr.url)}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="topic-tribute-pill"
+          aria-label="${escapeHtml(`${tr.prefix} ${tr.name} (${tr.credentials}) — فتح حساب LinkedIn`)}"
+        >
+          <img
+            src="${escapeHtml(tr.avatar)}"
+            alt="${escapeHtml(tr.name)}"
+            class="topic-tribute-avatar"
+            width="34"
+            height="34"
+            loading="lazy"
+          >
+          <span class="topic-tribute-pill-copy">
+            <span class="topic-tribute-kicker">${escapeHtml(tr.prefix)}</span>
+            <strong class="topic-tribute-name" dir="ltr">${escapeHtml(tr.name)} <span class="topic-tribute-cred">${escapeHtml(tr.credentials)}</span></strong>
+          </span>
+          <span class="topic-tribute-ext" aria-hidden="true">in ↗</span>
+        </a>
+      `;
+    }
+    return `
+      <aside class="topic-tribute-card" aria-label="تقدير وشكر لصاحب اقتراح المحور">
+        <img
+          src="${escapeHtml(tr.avatar)}"
+          alt="${escapeHtml(tr.name)}"
+          class="topic-tribute-card-avatar"
+          width="54"
+          height="54"
+          loading="lazy"
+        >
+        <div class="topic-tribute-card-body">
+          <span class="topic-tribute-badge">${escapeHtml(tr.badge)}</span>
+          <p class="topic-tribute-heading">
+            ${escapeHtml(tr.prefix)}
+            <a href="${escapeHtml(tr.url)}" target="_blank" rel="noopener noreferrer" class="topic-tribute-link" dir="ltr">
+              ${escapeHtml(tr.name)} (${escapeHtml(tr.credentials)}) ↗
+            </a>
+          </p>
+          <p class="topic-tribute-note">${escapeHtml(tr.note)}</p>
+        </div>
+      </aside>
+    `;
+  }
+
+  /* بناء بطاقات المحاور في الصفحة الرئيسية */
   function renderTopics() {
     if (!topicsGrid) return;
     const fragment = document.createDocumentFragment();
@@ -1155,13 +1240,14 @@
     WCAG_TOPICS.forEach((topic) => {
       const countLabel = formatChallengeCount(topic.count);
       const li = document.createElement('li');
-      li.className = 'topic-card';
+      li.className = topic.isCommunityNew ? 'topic-card is-featured-topic' : 'topic-card';
       li.innerHTML = `
         <div class="topic-card-top">
           <h3 class="topic-name">${topic.ar}</h3>
           <span class="topic-count">${countLabel}</span>
         </div>
         <p class="topic-en">${topic.en}</p>
+        ${topic.tribute ? `<p class="topic-home-tribute">${escapeHtml(topic.tribute.prefix)} <span dir="ltr">${escapeHtml(topic.tribute.name)}</span></p>` : ''}
       `;
       fragment.appendChild(li);
     });
@@ -1177,7 +1263,7 @@
     WCAG_TOPICS.forEach((topic) => {
       const countLabel = formatChallengeCount(topic.count);
       const li = document.createElement('li');
-      li.className = 'challenge-card';
+      li.className = topic.isCommunityNew ? 'challenge-card is-featured-topic' : 'challenge-card';
       li.innerHTML = `
         <div class="challenge-card-head">
           <div class="topic-card-top">
@@ -1186,6 +1272,7 @@
           </div>
           <p class="topic-en">${topic.en}</p>
           <p class="challenge-card-desc">${topic.desc}</p>
+          ${buildTopicTributeHtml(topic, { compact: true })}
         </div>
         <button type="button" class="challenge-card-btn">ابدأ المحور</button>
       `;
@@ -1340,7 +1427,7 @@
       tr.innerHTML = `
         <td class="cell-rank" data-label="المركز"><span class="rank-badge ${rankClass}">${rank}</span></td>
         <td class="player-name cell-player" data-label="اللاعب"><span class="player-name-wrap">${medalHtml}<span>${escapeHtml(entry.name)}</span></span></td>
-        <td data-label="المحاور المكتملة"><span class="topics-done-pill">${escapeHtml(formatTopicsCompletedAr(topicsDone))} من 10</span></td>
+        <td data-label="المحاور المكتملة"><span class="topics-done-pill">${escapeHtml(formatTopicsCompletedAr(topicsDone))} من ${WCAG_TOPICS.length}</span></td>
         <td class="time-cell" data-label="معدل الوقت">${escapeHtml(avgTime)}</td>
         <td class="cell-best-topic" data-label="المحور الأبرز">
           <div class="best-topic-cell">
@@ -1548,6 +1635,7 @@
       .join('');
 
     const richHtml = `
+      ${buildTopicTributeHtml(topic, { compact: false })}
       <dl class="brief-stats" aria-label="ملخص المحور">
         <div class="brief-stat">
           <dt>عدد التحديات</dt>
@@ -1604,6 +1692,7 @@
 
     playShellCard.innerHTML = `
       <div class="topic-intro-card">
+        ${buildTopicTributeHtml(topic, { compact: false })}
         <div class="topic-intro-head">
           <span class="hud-pill hud-pill-step">قبل البدء • ${challenges.length} تحديات</span>
           <h2 class="topic-intro-title">خذ راحتك في القراءة.. الوقت ما يضيع عليك! ⏱️</h2>
