@@ -221,8 +221,8 @@
       duration: '4 دقائق',
       isCommunityNew: true,
       tribute: {
-        badge: 'برعاية اقتراح مجتمعي',
-        prefix: 'برعاية اقتراح الأستاذ',
+        badge: 'إضافة مجتمعية',
+        prefix: 'الفكرة برعاية',
         name: 'Mohamed Elabbasy',
         credentials: 'NN/G • PMP',
         avatar: 'assets/tribute-mohamed-elabbasy.jpg',
