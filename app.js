@@ -2330,6 +2330,8 @@
           </p>
         </div>
 
+        ${buildTopicTributeHtml(topic, { compact: false })}
+
         <dl class="brief-stats" aria-label="ملخص نتيجتك">
           <div class="brief-stat">
             <dt>الوقت المستغرق</dt>
