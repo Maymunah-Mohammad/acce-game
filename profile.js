@@ -570,11 +570,7 @@
                     <span>${escapeHtml(level.title)}</span>
                   </span>
                   <span class="profile-provider-pill">${escapeHtml(providerBadge)}</span>
-                  ${
-                    isAdminUser
-                      ? '<a href="/owner" class="btn btn-primary" style="min-height:36px;padding:6px 14px;font-size:0.84rem;">لوحة المدير والبحث العلمي ←</a>'
-                      : ''
-                  }
+                  ${isAdminUser ? '<span class="profile-provider-pill is-admin-pill">مدير المنصّة</span>' : ''}
                 </div>
                 <h1 id="profile-heading" class="profile-name">
                   ${currentUser ? escapeHtml(currentUser.name) : 'ملفي وإنجازاتي'}
@@ -616,6 +612,20 @@
           </dl>
 
           ${shareBlockHtml}
+          ${
+            isAdminUser
+              ? `<div class="owner-account-bar" aria-label="أدوات المدير الخاصة">
+                   <div class="owner-account-copy">
+                     <strong>لوحة المدير والبحث العلمي (خاصة بحسابكِ فقط)</strong>
+                     <p>استعرضي إحصاءات اللاعبين والورقة العلمية (APA / LaTeX / CSV) وتقييمات النشرة وعدد المشتركين.</p>
+                   </div>
+                   <div class="owner-account-actions">
+                     <a href="/owner" class="btn btn-primary">فتح لوحة المدير ←</a>
+                     <a href="/api/newsletter/preview" class="btn btn-secondary">تخصيص النشرة والـ GIFs</a>
+                   </div>
+                 </div>`
+              : ''
+          }
         </section>
 
         <!-- مخطّط النجمة + تحليل نقاط القوة والتحسين -->

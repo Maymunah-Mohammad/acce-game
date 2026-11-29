@@ -546,12 +546,17 @@
           ? `<img src="${escapeHtml(currentUser.avatarUrl)}" alt="" class="user-avatar" referrerpolicy="no-referrer">`
           : `<span class="user-avatar" aria-hidden="true">${initial}</span>`;
 
+      const adminLinkHtml = currentUser.isAdmin
+        ? '<a href="/owner" class="user-admin-link" title="لوحة المدير والبحث العلمي">لوحة المدير</a>'
+        : '';
+
       headerAuthEl.innerHTML = `
         <div class="user-chip">
           <a href="#profile" class="user-profile-link" id="header-profile-link" title="ملفي وإنجازاتي">
             ${avatarHtml}
             <span class="user-chip-name">${escapeHtml(currentUser.name)}</span>
           </a>
+          ${adminLinkHtml}
           <button type="button" class="user-logout-btn" id="header-logout-btn">خروج</button>
         </div>
       `;
