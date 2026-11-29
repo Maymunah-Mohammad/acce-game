@@ -46,6 +46,16 @@
   --brand-primary-hover: #5B21B6;
   --brand-primary-ring: rgba(109, 40, 217, 0.22);
 
+  /* متغيرات مختصرة متوافقة مع جميع المكونات */
+  --purple: var(--brand-primary);
+  --purple-dark: var(--brand-primary-hover);
+  --purple-hover: var(--brand-primary-hover);
+  --sky-dark: var(--sky-border);
+  --ink: var(--ink-primary);
+  --ink-900: var(--ink-primary);
+  --ink-700: var(--ink-secondary);
+  --ink-body: var(--ink-secondary);
+
   /* حالات النجاح والخطأ */
   --status-success-bg: var(--sky-soft);
   --status-success-ink: var(--sky-ink);
@@ -5221,22 +5231,27 @@ button.event-side-card:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 32px;
-  padding: 0.25rem 0.7rem;
+  min-height: 34px;
+  padding: 0.3rem 0.85rem;
   border-radius: 999px;
-  background-color: var(--purple);
+  background-color: var(--brand-primary);
+  border: 1.5px solid var(--brand-primary);
   color: #FFFFFF;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(109, 40, 217, 0.22);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
 }
 
 .user-admin-link:hover,
 .user-admin-link:focus-visible {
-  background-color: var(--purple-hover, #5B21B6);
+  background-color: var(--brand-primary-hover);
+  border-color: var(--brand-primary-hover);
   color: #FFFFFF;
+  transform: translateY(-1px);
 }
 
 .profile-provider-pill.is-admin-pill {
