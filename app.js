@@ -620,6 +620,9 @@
     } finally {
       authLoaded = true;
       renderHeaderAuth();
+      if (currentUser) {
+        syncCompletedTopicsToServer().catch(() => {});
+      }
       if (
         window.location.hash.startsWith('#play/') ||
         window.location.hash === '#profile' ||
@@ -630,6 +633,75 @@
       } else if (authErrorCode && AUTH_ERROR_MESSAGES[authErrorCode]) {
         openSignInDialog();
       }
+    }
+  }
+
+  /* مزامنة تلقائية لأي محور مكتمل محلياً ولم يُحفظ بعد في لوحة الصدارة على الخادم */
+  let isSyncingCompletedTopics = false;
+  async function syncCompletedTopicsToServer() {
+    if (!currentUser || isSyncingCompletedTopics) return;
+    const progress = loadTopicProgress();
+    const completedLocally = WCAG_TOPICS.filter((t) => {
+      const st = progress[t.id];
+      return st && (st.finished === true || Number(st.completed || 0) >= Number(t.count || 1));
+    });
+    if (completedLocally.length === 0) return;
+
+    isSyncingCompletedTopics = true;
+    try {
+      const profileRes = await fetch('/api/profile/me', { cache: 'no-store' });
+      if (!profileRes.ok) return;
+      const profileData = await profileRes.json().catch(() => ({}));
+      const serverTopics =
+        profileData && profileData.topicScores && typeof profileData.topicScores === 'object'
+          ? profileData.topicScores
+          : {};
+
+      let syncedAny = false;
+      for (const topic of completedLocally) {
+        if (serverTopics[topic.id]) continue;
+        const st = progress[topic.id];
+        const total = Math.max(1, Number(topic.count || 1));
+        const correct = Math.max(0, Math.min(total, Number(st.correctCount || 0)));
+        const errors = Math.max(0, total - correct);
+        const accuracy = Math.round((correct / total) * 100);
+        const durationMs = Math.max(50, Math.round(Number(st.elapsedMs) || total * 12_000));
+        const durationSeconds = Number((durationMs / 1000).toFixed(2));
+        const score = Math.max(0, Math.round(Number(st.score || 0)));
+
+        const result = await submitScoreToLeaderboard({
+          name: currentUser.name,
+          topicId: topic.id,
+          topic: topic.ar,
+          accuracy,
+          errors,
+          durationSeconds,
+          durationMs,
+          score,
+        });
+        if (result.ok && result.mode === 'server') {
+          saveTopicProgress(topic.id, {
+            savedToLeaderboard: true,
+            savedPlayerName: currentUser.name,
+          });
+          syncedAny = true;
+        }
+      }
+
+      if (syncedAny) {
+        await renderLeaderboard(activeFilter);
+        if (
+          window.location.hash === '#profile' &&
+          window.ProfileModule &&
+          typeof window.ProfileModule.openMyProfile === 'function'
+        ) {
+          window.ProfileModule.openMyProfile();
+        }
+      }
+    } catch {
+      /* تجاهل أخطاء الشبكة المؤقتة */
+    } finally {
+      isSyncingCompletedTopics = false;
     }
   }
 
@@ -952,6 +1024,7 @@
         { label: 'الرئيسية', view: 'home', href: '#home' },
         { label: 'لوحة الصدارة' },
       ]);
+      renderLeaderboard(activeFilter);
     }
 
     if (targetView === 'events') {
@@ -2293,7 +2366,7 @@
         durationMs,
         score,
       }).then((result) => {
-        if (result.ok) {
+        if (result.ok && result.mode === 'server') {
           savePlayerName(currentUser.name);
           saveTopicProgress(topic.id, {
             savedToLeaderboard: true,
@@ -2305,7 +2378,8 @@
           }
           announce('تم إدراج نتيجتك تلقائياً في لوحة الصدارة بنجاح');
         } else if (statusText) {
-          statusText.textContent = result.error || 'تعذّر حفظ النتيجة حالياً.';
+          statusText.textContent =
+            result.error || 'تم حفظ نتيجتك محلياً مؤقتاً، وسيُعاد إرسالها للوحة الصدارة تلقائياً عند التحديث.';
         }
       });
     }
