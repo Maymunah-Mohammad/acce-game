@@ -1081,7 +1081,7 @@ function buildNewsletterDigestHtml({
                 ممتاز ومفيد جداً
               </a>
               <a href="${escapeHtmlAttr(`${rateBaseUrl}good`)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 5px;padding:12px 20px;border-radius:12px;background-color:#F3EEFF;border:1.5px solid #6D28D9;color:#4C1D95;font-size:14px;font-weight:700;text-decoration:none;">
-                جيد ومناسب
+                لا بأس
               </a>
               <a href="${escapeHtmlAttr(`${rateBaseUrl}needs_improvement`)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:4px 5px;padding:12px 20px;border-radius:12px;background-color:#FFF4EB;border:1.5px solid #EA580C;color:#9A3412;font-size:14px;font-weight:700;text-decoration:none;">
                 يحتاج تحسيناً
@@ -2049,7 +2049,7 @@ const server = http.createServer(async (req, res) => {
       const rawRating = (reqUrl.searchParams.get('rating') || '').trim();
       const ratingLabels = {
         great: 'ممتاز ومفيد جداً',
-        good: 'جيد ومناسب',
+        good: 'لا بأس',
         needs_improvement: 'يحتاج تحسيناً',
       };
       const validRating = ratingLabels[rawRating] ? rawRating : '';
@@ -2093,7 +2093,7 @@ const server = http.createServer(async (req, res) => {
     </p>
     <div style="margin:0 0 18px;padding:12px 14px;border-radius:12px;background:#FAF8FF;border:1px solid #E9E2F8;font-size:13.5px;color:#3A3154;">
       <strong style="display:block;margin-bottom:6px;color:#1F1638;">نتائج تقييم هذا العدد (${totalVotes} صوت):</strong>
-      <div>ممتاز ومفيد جداً: <strong>${counts.great}</strong> • جيد ومناسب: <strong>${counts.good}</strong> • يحتاج تحسيناً: <strong>${counts.needs_improvement}</strong></div>
+      <div>ممتاز ومفيد جداً: <strong>${counts.great}</strong> • لا بأس: <strong>${counts.good}</strong> • يحتاج تحسيناً: <strong>${counts.needs_improvement}</strong></div>
     </div>
     ${
       ratingId
