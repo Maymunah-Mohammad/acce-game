@@ -422,6 +422,7 @@
   const challengesGrid = document.getElementById('challenges-grid');
 
   const blogListContainer = document.getElementById('blog-list-container');
+  const newsletterBanner = document.getElementById('newsletter-banner');
   const blogGrid = document.getElementById('blog-grid');
   const blogCount = document.getElementById('blog-count');
   const blogFilterButtons = document.querySelectorAll('[data-blog-filter]');
@@ -583,6 +584,7 @@
           announce('تم تسجيل الخروج بنجاح');
         });
       }
+      renderNewsletterBanner();
       return;
     }
 
@@ -593,6 +595,7 @@
     if (loginBtn) {
       loginBtn.addEventListener('click', () => openSignInDialog());
     }
+    renderNewsletterBanner();
   }
 
   async function loadAuthState() {
@@ -1305,7 +1308,7 @@
     },
     privacy: {
       title: 'سياسة الخصوصية',
-      desc: 'نلتزم بحماية خصوصيتك وشفافية التعامل مع بياناتك. عند تسجيل الدخول عبر LinkedIn أو Google، نستخدم بيانات ملفك الأساسي فقط (الاسم، البريد الإلكتروني، والصورة الشخصية) لإنشاء حسابك وعرض اسمك ونتائجك (عدد المحاور المكتملة، معدل الوقت، الدقة، والمحور الأبرز) في لوحة الصدارة على خوادم اللعبة، دون حفظ أي كلمات مرور ودون بيع بياناتك أو مشاركتها مع أي طرف ثالث. نستخدم ملف تعريف ارتباط آمن (Cookie) لإبقاء جلستك نشطة، والتخزين المحلي في متصفحك لحفظ تقدّمك المؤقت أثناء اللعب. يمكنك تسجيل الخروج في أي وقت أو التواصل معنا عبر LinkedIn لطلب حذف حسابك ونتائجك نهائياً.',
+      desc: 'نلتزم بحماية خصوصيتك وشفافية التعامل مع بياناتك. عند تسجيل الدخول عبر LinkedIn أو Google، نستخدم بيانات ملفك الأساسي فقط (الاسم، البريد الإلكتروني، والصورة الشخصية) لإنشاء حسابك وعرض اسمك ونتائجك (عدد المحاور المكتملة، معدل الوقت، الدقة، والمحور الأبرز) في لوحة الصدارة على خوادم اللعبة، دون حفظ أي كلمات مرور ودون بيع بياناتك أو مشاركتها مع أي طرف ثالث. لا نرسل أي نشرات بريدية إلا في حال تفعيلك الاختياري لزر الاشتراك في النشرة الدورية لملخصات المقالات، مع إمكانية إلغاء الاشتراك بضغطة واحدة في أي وقت. نستخدم ملف تعريف ارتباط آمن (Cookie) لإبقاء جلستك نشطة، والتخزين المحلي في متصفحك لحفظ تقدّمك المؤقت أثناء اللعب. يمكنك تسجيل الخروج في أي وقت أو التواصل معنا عبر LinkedIn لطلب حذف حسابك ونتائجك نهائياً.',
     },
     accessibility: {
       title: 'بيان الوصولية',
@@ -2520,8 +2523,127 @@
     }
   }
 
+  /* بطاقة الاشتراك في النشرة البريدية الدورية لملخصات المقالات */
+  function renderNewsletterBanner(statusMessage = '') {
+    if (!newsletterBanner) return;
+
+    const isSignedIn = Boolean(currentUser);
+    const isSubscribed = Boolean(currentUser && currentUser.newsletterOptIn);
+    const userEmail = currentUser && currentUser.email ? currentUser.email : '';
+
+    if (isSignedIn) {
+      newsletterBanner.innerHTML = `
+        <div class="newsletter-banner-copy">
+          <span class="newsletter-pill${isSubscribed ? ' is-subscribed' : ''}">
+            ${isSubscribed ? '✓ مشترك في النشرة الدورية' : '✉️ النشرة الدورية للمقالات'}
+          </span>
+          <h2 id="newsletter-heading" class="newsletter-title">
+            ${
+              isSubscribed
+                ? 'ستصلك خلاصة أحدث مقالات وأبحاث الوصولية دورياً'
+                : 'احصل على ملخّص دوري لأحدث أبحاث ومعايير الوصولية'
+            }
+          </h2>
+          <p class="newsletter-desc">
+            ${
+              isSubscribed
+                ? `الاشتراك مفعّل على بريد حسابك ${userEmail ? `<span class="newsletter-email-chip">${escapeHtml(userEmail)}</span>` : ''} — يمكنك الإلغاء بضغطة واحدة في أي وقت.`
+                : `بضغطة واحدة نرسل لك خلاصة موثّقة لأحدث مقالات WCAG والأبحاث العلمية على بريد حسابك ${userEmail ? `<span class="newsletter-email-chip">${escapeHtml(userEmail)}</span>` : ''} دون أي رسائل مزعجة.`
+            }
+          </p>
+        </div>
+        <div class="newsletter-actions">
+          <button
+            type="button"
+            class="btn ${isSubscribed ? 'btn-secondary' : 'btn-primary'}"
+            id="blog-newsletter-toggle-btn"
+            aria-pressed="${isSubscribed ? 'true' : 'false'}"
+          >
+            <span>${isSubscribed ? 'إلغاء الاشتراك' : 'اشترك في النشرة الدورية'}</span>
+          </button>
+          <a
+            href="/api/newsletter/preview"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-secondary"
+          >
+            <span>معاينة شكل الرسالة</span>
+          </a>
+        </div>
+        ${statusMessage ? `<p class="newsletter-status-msg" role="status">${escapeHtml(statusMessage)}</p>` : ''}
+      `;
+
+      const toggleBtn = newsletterBanner.querySelector('#blog-newsletter-toggle-btn');
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', async () => {
+          const nextState = !Boolean(currentUser && currentUser.newsletterOptIn);
+          toggleBtn.disabled = true;
+          try {
+            const res = await fetch('/api/newsletter/toggle', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ subscribed: nextState }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              currentUser.newsletterOptIn = Boolean(data.subscribed);
+              const msg = data.subscribed
+                ? 'تم تفعيل اشتراكك في النشرة البريدية بنجاح! ستصلك الملخصات الدورية تلقائياً.'
+                : 'تم إلغاء اشتراكك في النشرة البريدية بنجاح.';
+              renderNewsletterBanner(msg);
+              announce(msg);
+              return;
+            }
+            renderNewsletterBanner(data.error || 'تعذّر تحديث الاشتراك حالياً، يرجى المحاولة لاحقاً.');
+          } catch {
+            renderNewsletterBanner('تعذّر الاتصال بالخادم لتحديث الاشتراك.');
+          }
+        });
+      }
+      return;
+    }
+
+    newsletterBanner.innerHTML = `
+      <div class="newsletter-banner-copy">
+        <span class="newsletter-pill">✉️ النشرة البريدية الدورية</span>
+        <h2 id="newsletter-heading" class="newsletter-title">
+          اشترك لتصلك خلاصة أحدث مقالات وأبحاث الوصولية الرقمية
+        </h2>
+        <p class="newsletter-desc">
+          سجّل دخولك عبر Google أو LinkedIn لتفعيل الاشتراك بضغطة واحدة على بريدك الموثّق، مع إمكانية الإلغاء في أي وقت.
+        </p>
+      </div>
+      <div class="newsletter-actions">
+        <button type="button" class="btn btn-primary" id="blog-newsletter-signin-btn">
+          <span>سجّل دخولك للاشتراك</span>
+        </button>
+        <a
+          href="/api/newsletter/preview"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-secondary"
+        >
+          <span>معاينة شكل الرسالة</span>
+        </a>
+      </div>
+    `;
+
+    const signInBtn = newsletterBanner.querySelector('#blog-newsletter-signin-btn');
+    if (signInBtn) {
+      signInBtn.addEventListener('click', () => openSignInDialog('#blog'));
+    }
+  }
+
+  window.__a11ySyncNewsletterState = (subscribed) => {
+    if (currentUser) {
+      currentUser.newsletterOptIn = Boolean(subscribed);
+      renderNewsletterBanner();
+    }
+  };
+
   /* بناء قائمة مقالات المدونة وقارئ المقال */
   function renderBlogList(filter = 'all') {
+    renderNewsletterBanner();
     if (!blogGrid) return;
     activeBlogFilter = filter;
 

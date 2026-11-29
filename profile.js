@@ -748,6 +748,37 @@
             <span class="hud-pill hud-pill-step">${Math.round((readArticles.length / Math.max(1, articles.length)) * 100)}% مقروء</span>
           </div>
 
+          <div class="profile-newsletter-row">
+            <div class="profile-newsletter-copy">
+              <strong>✉️ النشرة البريدية الدورية لملخصات المقالات</strong>
+              <p>
+                ${
+                  data.user.newsletterOptIn
+                    ? `مفعّلة على بريدك (${escapeHtml(data.user.email || '')}) — ستصلك خلاصة أحدث الأبحاث ومعايير WCAG دورياً.`
+                    : `اشترك بضغطة واحدة لتصلك خلاصة أحدث مقالات وأبحاث الوصولية على بريدك (${escapeHtml(data.user.email || '')}) مع إمكانية الإلغاء في أي وقت.`
+                }
+              </p>
+            </div>
+            <div class="profile-newsletter-actions">
+              <button
+                type="button"
+                class="btn ${data.user.newsletterOptIn ? 'btn-secondary' : 'btn-primary'}"
+                id="profile-newsletter-toggle-btn"
+                aria-pressed="${data.user.newsletterOptIn ? 'true' : 'false'}"
+              >
+                ${data.user.newsletterOptIn ? 'إلغاء الاشتراك في النشرة' : 'تفعيل الاشتراك في النشرة'}
+              </button>
+              <a
+                href="/api/newsletter/preview"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-secondary"
+              >
+                معاينة شكل الرسالة
+              </a>
+            </div>
+          </div>
+
           <div class="profile-articles-split">
             <div class="articles-col">
               <h3 class="articles-col-title">📖 مقالات لم تقرأها بعد (${unreadArticles.length})</h3>
@@ -835,6 +866,38 @@
         renderMyProfile();
       });
     });
+
+    /* تفعيل/إلغاء الاشتراك في النشرة البريدية من الملف الشخصي */
+    const newsletterBtn = rootEl.querySelector('#profile-newsletter-toggle-btn');
+    if (newsletterBtn) {
+      newsletterBtn.addEventListener('click', async () => {
+        const nextVal = !Boolean(data.user.newsletterOptIn);
+        newsletterBtn.disabled = true;
+        try {
+          const res = await fetch('/api/newsletter/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subscribed: nextVal }),
+          });
+          if (res.ok) {
+            const out = await res.json();
+            if (typeof window.__a11ySyncNewsletterState === 'function') {
+              window.__a11ySyncNewsletterState(Boolean(out.subscribed));
+            }
+            announce(
+              out.subscribed
+                ? 'تم تفعيل اشتراكك في النشرة البريدية الدورية بنجاح.'
+                : 'تم إلغاء اشتراكك في النشرة البريدية بنجاح.'
+            );
+            renderMyProfile();
+            return;
+          }
+        } catch {
+          /* تجاهل أخطاء الشبكة */
+        }
+        newsletterBtn.disabled = false;
+      });
+    }
 
     /* زر نسخ رابط الملف العام */
     const copyBtn = rootEl.querySelector('#profile-copy-public-btn');

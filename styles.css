@@ -5064,6 +5064,153 @@ button.event-side-card:disabled {
   }
 }
 
+/* =====================================================================
+   بطاقة الاشتراك في النشرة البريدية الدورية (صفحة المقالات والملف الشخصي)
+   ===================================================================== */
+.newsletter-banner {
+  margin-bottom: 1.5rem;
+  padding: 1.35rem 1.5rem;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #FAF6FF 0%, #F0FAFC 55%, #FFF8F1 100%);
+  border: 1.5px solid var(--purple-border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.15rem;
+}
+
+.newsletter-banner-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.newsletter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background-color: var(--purple-soft);
+  color: var(--purple-ink);
+  border: 1px solid var(--purple-border);
+  margin-bottom: 0.5rem;
+}
+
+.newsletter-pill.is-subscribed {
+  background-color: var(--sky-soft);
+  color: var(--sky-ink);
+  border-color: var(--sky-border);
+}
+
+.newsletter-title {
+  margin: 0 0 0.35rem;
+  font-size: 1.18rem;
+  line-height: 1.4;
+  color: var(--ink-900);
+}
+
+.newsletter-desc {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: var(--ink-700);
+}
+
+.newsletter-email-chip {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-900);
+  font-weight: 600;
+  font-size: 0.86rem;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.newsletter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.newsletter-actions .btn {
+  min-height: 44px;
+}
+
+.newsletter-status-msg {
+  width: 100%;
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--sky-ink);
+}
+
+.profile-newsletter-row {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  background-color: #FAF8FF;
+  border: 1px solid var(--purple-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+}
+
+.profile-newsletter-copy {
+  flex: 1 1 280px;
+}
+
+.profile-newsletter-copy strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.98rem;
+  color: var(--ink-900);
+}
+
+.profile-newsletter-copy p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--ink-700);
+}
+
+.profile-newsletter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.profile-newsletter-actions .btn {
+  min-height: 44px;
+}
+
+@media (max-width: 680px) {
+  .newsletter-banner,
+  .profile-newsletter-row {
+    padding: 1.1rem;
+  }
+
+  .newsletter-actions,
+  .profile-newsletter-actions {
+    width: 100%;
+  }
+
+  .newsletter-actions .btn,
+  .profile-newsletter-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 /* احترام تفضيل تقليل الحركة (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   html {

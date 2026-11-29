@@ -293,9 +293,9 @@ function inferCategory(candidate) {
   return candidate.defaultCategory || 'research';
 }
 
-async function fetchWithTimeout(url, options = {}) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       ...options,
@@ -740,7 +740,7 @@ ${existingTitles}
         max_output_tokens: 2400,
       },
     }),
-  });
+  }, 60000);
 
   if (!response.ok) {
     const errorBody = await response.text();

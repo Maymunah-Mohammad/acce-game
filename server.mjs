@@ -110,9 +110,17 @@ const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const GOOGLE_CLIENT_SECRET = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
 const LINKEDIN_CLIENT_ID = (process.env.LINKEDIN_CLIENT_ID || '').trim();
 const LINKEDIN_CLIENT_SECRET = (process.env.LINKEDIN_CLIENT_SECRET || '').trim();
+const BREVO_API_KEY = (process.env.BREVO_API_KEY || '').trim();
+const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
+const NEWSLETTER_FROM_EMAIL = (process.env.NEWSLETTER_FROM_EMAIL || '').trim();
+const NEWSLETTER_FROM_NAME = (process.env.NEWSLETTER_FROM_NAME || 'تحدّي الوصولية').trim();
+const NEWSLETTER_INTERVAL_DAYS = Math.max(1, Number(process.env.NEWSLETTER_INTERVAL_DAYS || 14));
 
 const hasGoogleAuth = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 const hasLinkedInAuth = Boolean(LINKEDIN_CLIENT_ID && LINKEDIN_CLIENT_SECRET);
+const hasEmailProvider = Boolean(
+  (BREVO_API_KEY || RESEND_API_KEY) && NEWSLETTER_FROM_EMAIL
+);
 
 /* تهيئة وترقية قاعدة بيانات SQLite (المستخدمون + لوحة الصدارة) دون فقدان أي بيانات سابقة */
 const db = new DatabaseSync(DB_PATH);
@@ -172,9 +180,29 @@ if (!scoreColumns.has('duration_ms')) {
   db.exec(`ALTER TABLE scores ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0`);
 }
 
+const userColumns = new Set(
+  db.prepare('PRAGMA table_info(users)').all().map((col) => col.name)
+);
+if (!userColumns.has('newsletter_opt_in')) {
+  db.exec(`ALTER TABLE users ADD COLUMN newsletter_opt_in INTEGER NOT NULL DEFAULT 0`);
+}
+if (!userColumns.has('newsletter_token')) {
+  db.exec(`ALTER TABLE users ADD COLUMN newsletter_token TEXT NOT NULL DEFAULT ''`);
+}
+if (!userColumns.has('newsletter_updated_at')) {
+  db.exec(`ALTER TABLE users ADD COLUMN newsletter_updated_at TEXT NOT NULL DEFAULT ''`);
+}
+
 db.exec(`
+  CREATE TABLE IF NOT EXISTS newsletter_dispatches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+    recipients_count INTEGER NOT NULL DEFAULT 0
+  );
   CREATE INDEX IF NOT EXISTS idx_scores_player ON scores (name, topic);
   CREATE INDEX IF NOT EXISTS idx_scores_user ON scores (user_id, topic_id);
+  CREATE INDEX IF NOT EXISTS idx_users_newsletter ON users (newsletter_opt_in);
 `);
 
 /* إزالة الأسماء التجريبية الوهمية السابقة والاحتفاظ بنتائج اللاعبين الحقيقيين فقط */
@@ -274,7 +302,9 @@ function getSessionUser(req) {
   const data = verifySignedToken(cookies[SESSION_COOKIE]);
   if (!data || !data.uid) return null;
   const user = db
-    .prepare('SELECT id, provider, name, email, avatar_url FROM users WHERE id = ?')
+    .prepare(
+      'SELECT id, provider, name, email, avatar_url, newsletter_opt_in FROM users WHERE id = ?'
+    )
     .get(Number(data.uid));
   if (!user) return null;
   return {
@@ -283,6 +313,7 @@ function getSessionUser(req) {
     name: user.name,
     email: user.email,
     avatarUrl: user.avatar_url,
+    newsletterOptIn: Boolean(user.newsletter_opt_in),
   };
 }
 
@@ -572,10 +603,330 @@ function formatShareDuration(sec) {
   return `${m} د ${rStr} ث`;
 }
 
+/* =====================================================================
+   محرّك النشرة البريدية الدورية لملخصات مقالات الوصولية (PDPL + WCAG)
+   ===================================================================== */
+
+function loadBlogArticles() {
+  const targetBlogPath = existsSync(RUNTIME_BLOG_PATH)
+    ? RUNTIME_BLOG_PATH
+    : SEED_BLOG_PATH;
+  try {
+    const parsed = JSON.parse(readFileSync(targetBlogPath, 'utf8'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function getOrCreateNewsletterToken(userId) {
+  const row = db
+    .prepare('SELECT newsletter_token FROM users WHERE id = ?')
+    .get(Number(userId));
+  if (row && row.newsletter_token && row.newsletter_token.length >= 24) {
+    return row.newsletter_token;
+  }
+  const token = crypto.randomBytes(24).toString('hex');
+  db.prepare('UPDATE users SET newsletter_token = ? WHERE id = ?').run(token, Number(userId));
+  return token;
+}
+
+function getNewsletterCategoryStyle(category) {
+  if (category === 'standards') {
+    return { bg: '#F3EEFF', color: '#5B21B6', border: '#DDD6FE' };
+  }
+  if (category === 'ai') {
+    return { bg: '#E6F7FA', color: '#0B6E7E', border: '#B5E8F0' };
+  }
+  return { bg: '#FFF4EB', color: '#9A3412', border: '#FED7AA' };
+}
+
+function buildNewsletterDigestHtml({
+  recipientName = 'صديق الوصولية',
+  articles = [],
+  baseOrigin = 'https://accessibility-game.up.railway.app',
+  unsubscribeUrl = '',
+  isPreview = false,
+} = {}) {
+  const firstName = escapeHtmlAttr(
+    String(recipientName || 'صديق الوصولية').trim().split(/\s+/)[0] || 'صديق الوصولية'
+  );
+  const issueDate = new Intl.DateTimeFormat('ar-SA', {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+
+  const digestArticles = (Array.isArray(articles) ? articles : []).slice(0, 4);
+
+  const cardsHtml = digestArticles
+    .map((art) => {
+      const tagStyle = getNewsletterCategoryStyle(art.category);
+      const articleUrl = `${baseOrigin}/#blog/${encodeURIComponent(art.slug || '')}`;
+      const validSources = Array.isArray(art.sources)
+        ? art.sources.filter((s) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url))
+        : [];
+      const sourceRow =
+        validSources.length > 0
+          ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#52476B;">
+               <strong style="color:#2D1F4F;">المصدر الموثّق:</strong>
+               <a href="${escapeHtmlAttr(validSources[0].url)}" target="_blank" rel="noopener noreferrer" style="color:#0E8A9E;text-decoration:underline;">
+                 ${escapeHtmlAttr(validSources[0].title || validSources[0].url)}
+               </a>
+             </p>`
+          : '';
+
+      return `
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;background-color:#FFFFFF;border:1px solid #E9E2F8;border-radius:16px;">
+          <tr>
+            <td style="padding:22px 24px;text-align:right;direction:rtl;">
+              <div style="margin:0 0 10px;">
+                <span style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;background-color:${tagStyle.bg};color:${tagStyle.color};border:1px solid ${tagStyle.border};">
+                  ${escapeHtmlAttr(art.categoryLabel || 'أبحاث وتقنيات')}
+                </span>
+                <span style="display:inline-block;margin-right:8px;font-size:12px;color:#5B5273;">
+                  ${escapeHtmlAttr(art.date || '')}${art.readTime ? ` • ${escapeHtmlAttr(art.readTime)}` : ''}
+                </span>
+              </div>
+              <h2 style="margin:0 0 10px;font-size:19px;line-height:1.45;font-weight:700;color:#1F1638;">
+                ${escapeHtmlAttr(art.title || '')}
+              </h2>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.75;color:#3A3154;">
+                ${escapeHtmlAttr(art.excerpt || '')}
+              </p>
+              ${
+                art.calloutText
+                  ? `<div style="margin:0 0 14px;padding:12px 14px;background-color:#FEFCE8;border-right:4px solid #6D28D9;border-radius:10px;">
+                       <strong style="display:block;margin-bottom:4px;font-size:13px;color:#3B1764;">${escapeHtmlAttr(art.calloutTitle || 'الخلاصة السريعة')}</strong>
+                       <span style="font-size:14px;line-height:1.65;color:#3A3154;">${escapeHtmlAttr(art.calloutText)}</span>
+                     </div>`
+                  : ''
+              }
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;">
+                <tr>
+                  <td style="border-radius:10px;background-color:#6D28D9;">
+                    <a href="${escapeHtmlAttr(articleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">
+                      اقرأ المقال كاملاً ←
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              ${sourceRow}
+            </td>
+          </tr>
+        </table>`;
+    })
+    .join('');
+
+  const previewBanner = isPreview
+    ? `<div style="max-width:620px;margin:0 auto 16px;padding:12px 18px;background-color:#E6F7FA;border:1px solid #99E0EC;border-radius:12px;font-size:14px;color:#0B5563;text-align:right;direction:rtl;">
+         <strong>👁️ معاينة مباشرة لشكل النشرة البريدية الدورية:</strong> هذا هو القالب العربي الفعلي الذي سيصل تلقائياً لبريد المشتركين المفعّلين كل فترة.
+         <a href="${baseOrigin}/#blog" style="color:#6D28D9;font-weight:700;margin-right:8px;">العودة لصفحة المقالات ←</a>
+       </div>`
+    : '';
+
+  const safeUnsub = unsubscribeUrl || `${baseOrigin}/#profile`;
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>النشرة الدورية — تحدّي الوصولية</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;color:#1F1638;direction:rtl;text-align:right;">
+  ${previewBanner}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:620px;margin:0 auto;">
+    <!-- الترويسة -->
+    <tr>
+      <td style="background:linear-gradient(135deg,#6D28D9 0%,#9333EA 55%,#0E8A9E 100%);background-color:#6D28D9;border-radius:20px;padding:28px 26px;text-align:right;direction:rtl;">
+        <div style="margin:0 0 10px;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background-color:rgba(255,255,255,0.2);color:#FFFFFF;font-size:12px;font-weight:700;">
+            النشرة الدورية للوصولية الرقمية • ${escapeHtmlAttr(issueDate)}
+          </span>
+        </div>
+        <h1 style="margin:0 0 8px;font-size:25px;line-height:1.35;color:#FFFFFF;font-weight:700;">
+          ملخّص أحدث أبحاث ومعايير الوصولية الرقمية
+        </h1>
+        <p style="margin:0;font-size:15px;line-height:1.7;color:#F5F0FF;">
+          أهلاً ${firstName}، جمعنا لكِ ولك خلاصة مُنتقاة وموثّقة من أحدث تحديثات W3C وWCAG والأبحاث العلمية في الوصولية الرقمية.
+        </p>
+      </td>
+    </tr>
+
+    <tr><td style="height:20px;"></td></tr>
+
+    <!-- بطاقات المقالات -->
+    <tr>
+      <td>
+        ${cardsHtml}
+      </td>
+    </tr>
+
+    <!-- دعوة لتجربة التحديات -->
+    <tr>
+      <td style="background-color:#FFF4EB;border:1px solid #FDBA74;border-radius:16px;padding:20px 24px;text-align:right;direction:rtl;">
+        <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;">🎯 طبّق ما قرأته في 3 دقائق!</h2>
+        <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#3A3154;">
+          أصبحت جميع محاور لعبة «تحدّي الوصولية» العشرة (45 تحدّياً بصرياً وفق WCAG 2.2) جاهزة الآن — اختبر عينك التصميمية وتابع خريطة مهاراتك في ملفك الشخصي.
+        </p>
+        <a href="${baseOrigin}/#challenges" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;background-color:#0E8A9E;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
+          استعرض التحدّيات العشرة ←
+        </a>
+      </td>
+    </tr>
+
+    <tr><td style="height:20px;"></td></tr>
+
+    <!-- التذييل وحقوق الخصوصية وإلغاء الاشتراك -->
+    <tr>
+      <td style="padding:16px 12px;text-align:center;font-size:13px;line-height:1.8;color:#5B5273;direction:rtl;">
+        <p style="margin:0 0 6px;">
+          تصلك هذه الرسالة لأنك فعّلت الاشتراك في النشرة الدورية عبر حسابك في
+          <a href="${baseOrigin}/" style="color:#6D28D9;font-weight:700;text-decoration:none;">تحدّي الوصولية</a>.
+        </p>
+        <p style="margin:0;">
+          لا ترغب باستلام الملخصات الدورية؟
+          <a href="${escapeHtmlAttr(safeUnsub)}" style="color:#BE185D;font-weight:700;text-decoration:underline;">
+            إلغاء الاشتراك بضغطة واحدة
+          </a>
+          &nbsp;•&nbsp;
+          <a href="${baseOrigin}/#profile" style="color:#0E8A9E;text-decoration:underline;">
+            إدارة تفضيلاتك
+          </a>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendEmailViaProvider({ to, toName, subject, html, unsubscribeUrl }) {
+  if (!hasEmailProvider || !to) return false;
+
+  if (BREVO_API_KEY) {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-key': BREVO_API_KEY,
+      },
+      body: JSON.stringify({
+        sender: { name: NEWSLETTER_FROM_NAME, email: NEWSLETTER_FROM_EMAIL },
+        to: [{ email: to, name: toName || to }],
+        subject,
+        htmlContent: html,
+        headers: unsubscribeUrl ? { 'List-Unsubscribe': `<${unsubscribeUrl}>` } : undefined,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Brevo HTTP ${res.status}: ${await res.text()}`);
+    }
+    return true;
+  }
+
+  if (RESEND_API_KEY) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+      },
+      body: JSON.stringify({
+        from: `${NEWSLETTER_FROM_NAME} <${NEWSLETTER_FROM_EMAIL}>`,
+        to: [to],
+        subject,
+        html,
+        headers: unsubscribeUrl ? { 'List-Unsubscribe': `<${unsubscribeUrl}>` } : undefined,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Resend HTTP ${res.status}: ${await res.text()}`);
+    }
+    return true;
+  }
+
+  return false;
+}
+
+async function runScheduledNewsletterCheck() {
+  if (!hasEmailProvider) return;
+  try {
+    const lastDispatch = db
+      .prepare('SELECT MAX(sent_at) AS last_sent FROM newsletter_dispatches')
+      .get();
+    if (lastDispatch && lastDispatch.last_sent) {
+      const elapsedDays =
+        (Date.now() - Date.parse(`${lastDispatch.last_sent}Z`)) / (1000 * 60 * 60 * 24);
+      if (Number.isFinite(elapsedDays) && elapsedDays < NEWSLETTER_INTERVAL_DAYS) {
+        return;
+      }
+    }
+
+    const sentSlugs = new Set(
+      db.prepare('SELECT slug FROM newsletter_dispatches').all().map((r) => r.slug)
+    );
+    const unsentArticles = loadBlogArticles().filter((a) => a && a.slug && !sentSlugs.has(a.slug));
+    if (unsentArticles.length === 0) return;
+
+    const subscribers = db
+      .prepare(
+        `SELECT id, name, email, newsletter_token
+         FROM users
+         WHERE newsletter_opt_in = 1 AND email != ''`
+      )
+      .all();
+    if (subscribers.length === 0) return;
+
+    const baseOrigin = 'https://accessibility-game.up.railway.app';
+    const batchArticles = unsentArticles.slice(0, 4);
+    const subject = `ملخّص الوصولية الرقمية: ${batchArticles[0].title}`;
+    let sentCount = 0;
+
+    for (const sub of subscribers) {
+      const token = sub.newsletter_token || getOrCreateNewsletterToken(sub.id);
+      const unsubscribeUrl = `${baseOrigin}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
+      const html = buildNewsletterDigestHtml({
+        recipientName: sub.name,
+        articles: batchArticles,
+        baseOrigin,
+        unsubscribeUrl,
+        isPreview: false,
+      });
+      try {
+        await sendEmailViaProvider({
+          to: sub.email,
+          toName: sub.name,
+          subject,
+          html,
+          unsubscribeUrl,
+        });
+        sentCount += 1;
+      } catch (err) {
+        console.error(`فشل إرسال النشرة للمشترك #${sub.id}:`, err.message);
+      }
+    }
+
+    if (sentCount > 0) {
+      const insertStmt = db.prepare(
+        'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
+      );
+      for (const art of batchArticles) {
+        insertStmt.run(art.slug, sentCount);
+      }
+      console.log(`تم إرسال النشرة الدورية بنجاح إلى ${sentCount} مشترك (${batchArticles.length} مقالات).`);
+    }
+  } catch (err) {
+    console.error('خطأ في جدولة النشرة الدورية:', err.message);
+  }
+}
+
 /* تجميع بيانات الملف الشخصي (الخاص أو العام القابل للمشاركة) */
 function buildUserProfilePayload(userId, { includePrivate = false } = {}) {
   const userRow = db
-    .prepare('SELECT id, provider, name, email, avatar_url, created_at FROM users WHERE id = ?')
+    .prepare(
+      'SELECT id, provider, name, email, avatar_url, created_at, newsletter_opt_in FROM users WHERE id = ?'
+    )
     .get(Number(userId));
   if (!userRow) return null;
 
@@ -638,7 +989,12 @@ function buildUserProfilePayload(userId, { includePrivate = false } = {}) {
       provider: userRow.provider,
       avatarUrl: userRow.avatar_url || '',
       memberSince: userRow.created_at || '',
-      ...(includePrivate ? { email: userRow.email || '' } : {}),
+      ...(includePrivate
+        ? {
+            email: userRow.email || '',
+            newsletterOptIn: Boolean(userRow.newsletter_opt_in),
+          }
+        : {}),
     },
     stats,
     topicScores: bestByTopic,
@@ -1189,11 +1545,123 @@ const server = http.createServer(async (req, res) => {
 
     /* 2. واجهة المقالات */
     if (pathname === '/api/blog' && req.method === 'GET') {
-      const targetBlogPath = existsSync(RUNTIME_BLOG_PATH)
-        ? RUNTIME_BLOG_PATH
-        : SEED_BLOG_PATH;
-      const articles = JSON.parse(readFileSync(targetBlogPath, 'utf8'));
-      return sendJson(res, 200, articles);
+      return sendJson(res, 200, loadBlogArticles());
+    }
+
+    /* 2.5 واجهات الاشتراك ومعاينة وإلغاء الاشتراك في النشرة البريدية الدورية */
+    if (pathname === '/api/newsletter/status' && req.method === 'GET') {
+      const sessionUser = getSessionUser(req);
+      const subscribersCount = db
+        .prepare("SELECT COUNT(*) AS count FROM users WHERE newsletter_opt_in = 1 AND email != ''")
+        .get().count;
+      return sendJson(res, 200, {
+        signedIn: Boolean(sessionUser),
+        subscribed: Boolean(sessionUser && sessionUser.newsletterOptIn),
+        email: sessionUser ? sessionUser.email || '' : '',
+        subscribersCount: Number(subscribersCount || 0),
+        intervalDays: NEWSLETTER_INTERVAL_DAYS,
+      });
+    }
+
+    if (pathname === '/api/newsletter/toggle' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) {
+        return sendJson(res, 401, {
+          error: 'يرجى تسجيل الدخول عبر Google أو LinkedIn أولاً للاشتراك في النشرة البريدية.',
+        });
+      }
+      if (!sessionUser.email || !sessionUser.email.includes('@')) {
+        return sendJson(res, 400, {
+          error: 'لا يتوفر بريد إلكتروني مرتبط بحسابك الحالي.',
+        });
+      }
+
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        body = {};
+      }
+
+      const nextOptIn =
+        typeof body.subscribed === 'boolean'
+          ? body.subscribed
+          : !sessionUser.newsletterOptIn;
+
+      const token = getOrCreateNewsletterToken(sessionUser.id);
+      db.prepare(
+        `UPDATE users
+         SET newsletter_opt_in = ?, newsletter_token = ?, newsletter_updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(nextOptIn ? 1 : 0, token, sessionUser.id);
+
+      return sendJson(res, 200, {
+        ok: true,
+        subscribed: nextOptIn,
+        email: sessionUser.email,
+      });
+    }
+
+    if (pathname === '/api/newsletter/unsubscribe' && req.method === 'GET') {
+      const token = (reqUrl.searchParams.get('token') || '').trim();
+      let updated = false;
+      if (token.length >= 24) {
+        const resUpdate = db
+          .prepare(
+            `UPDATE users
+             SET newsletter_opt_in = 0, newsletter_updated_at = datetime('now')
+             WHERE newsletter_token = ?`
+          )
+          .run(token);
+        updated = Number(resUpdate.changes || 0) > 0;
+      }
+
+      const unsubHtml = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إلغاء الاشتراك — تحدّي الوصولية</title>
+</head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#1F1638;">
+  <main style="max-width:480px;width:100%;background:#FFFFFF;border:1px solid #E9E2F8;border-radius:20px;padding:32px 26px;text-align:center;box-shadow:0 12px 30px rgba(109,40,217,0.08);">
+    <h1 style="margin:0 0 12px;font-size:22px;color:#1F1638;">${updated ? 'تم إلغاء اشتراكك في النشرة البريدية' : 'تم تحديث تفضيلات النشرة'}</h1>
+    <p style="margin:0 0 22px;font-size:15px;line-height:1.75;color:#473E63;">
+      ${
+        updated
+          ? 'لن تصلك أي رسائل دورية بعد الآن. يمكنك إعادة تفعيل الاشتراك في أي وقت من صفحة المقالات أو ملفك الشخصي.'
+          : 'رابط إلغاء الاشتراك غير صالح أو تم استخدامه مسبقاً. يمكنك إدارة اشتراكك مباشرة من ملفك الشخصي.'
+      }
+    </p>
+    <a href="/#blog" style="display:inline-block;padding:12px 24px;background:#6D28D9;color:#FFFFFF;font-weight:700;text-decoration:none;border-radius:12px;">
+      العودة إلى تحدّي الوصولية
+    </a>
+  </main>
+</body>
+</html>`;
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(unsubHtml);
+    }
+
+    if (pathname === '/api/newsletter/preview' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const sessionUser = getSessionUser(req);
+      const articles = loadBlogArticles();
+      const showBanner = reqUrl.searchParams.get('raw') !== '1';
+      const html = buildNewsletterDigestHtml({
+        recipientName: sessionUser?.name || 'ميمونة',
+        articles,
+        baseOrigin: origin || 'https://accessibility-game.up.railway.app',
+        unsubscribeUrl: `${origin || 'https://accessibility-game.up.railway.app'}/#profile`,
+        isPreview: showBanner,
+      });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
+      return res.end(req.method === 'HEAD' ? undefined : html);
     }
 
     /* 3. واجهة لوحة الصدارة (قراءة مجمّعة لكل لاعب) */
@@ -1716,4 +2184,9 @@ server.listen(PORT, HOST, () => {
   console.log(`Accessibility Game server listening on http://${HOST}:${PORT}`);
   console.log(`Persistent storage directory: ${DATA_DIR}`);
   console.log(`OAuth providers configured -> Google: ${hasGoogleAuth}, LinkedIn: ${hasLinkedInAuth}`);
+  console.log(`Newsletter provider configured -> ${hasEmailProvider ? (BREVO_API_KEY ? 'Brevo' : 'Resend') : 'Preview Only (set BREVO_API_KEY or RESEND_API_KEY + NEWSLETTER_FROM_EMAIL)'}`);
+  if (hasEmailProvider) {
+    setTimeout(() => runScheduledNewsletterCheck(), 30000);
+    setInterval(() => runScheduledNewsletterCheck(), 24 * 60 * 60 * 1000);
+  }
 });
