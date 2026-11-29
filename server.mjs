@@ -657,28 +657,93 @@ function buildNewsletterDigestHtml({
   }).format(new Date());
 
   const digestArticles = (Array.isArray(articles) ? articles : []).slice(0, 4);
+  const studioSectionsMeta = [];
 
   const cardsHtml = digestArticles
-    .map((art) => {
+    .map((art, artIdx) => {
       const tagStyle = getNewsletterCategoryStyle(art.category);
       const articleUrl = `${baseOrigin}/#blog/${encodeURIComponent(art.slug || '')}`;
       const validSources = Array.isArray(art.sources)
         ? art.sources.filter((s) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url))
         : [];
-      const sourceRow =
+
+      const sections = Array.isArray(art.sections) ? art.sections : [];
+      const sectionsHtml = sections
+        .map((sec, secIdx) => {
+          const secKey = `art-${artIdx}-sec-${secIdx}`;
+          studioSectionsMeta.push({
+            key: secKey,
+            articleTitle: art.title || '',
+            sectionHeading: sec.heading || `القسم ${secIdx + 1}`,
+            defaultReaction: sec.reaction || '',
+            defaultGifUrl: sec.gifUrl || '',
+            defaultGifAlt: sec.gifAlt || '',
+          });
+
+          const reactionBadge = sec.reaction
+            ? `<span data-reaction-slot="${secKey}" style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background-color:#F3EEFF;color:#5B21B6;font-size:13px;font-weight:700;">${escapeHtmlAttr(sec.reaction)}</span>`
+            : `<span data-reaction-slot="${secKey}" style="display:none;margin-left:6px;padding:2px 8px;border-radius:999px;background-color:#F3EEFF;color:#5B21B6;font-size:13px;font-weight:700;"></span>`;
+
+          const gifSlot =
+            sec.gifUrl && /^https?:\/\//i.test(sec.gifUrl)
+              ? `<div data-gif-slot="${secKey}" style="margin:10px 0 12px;text-align:center;">
+                   <img src="${escapeHtmlAttr(sec.gifUrl)}" alt="${escapeHtmlAttr(sec.gifAlt || sec.heading || 'صورة توضيحية متحركة')}" style="max-width:100%;height:auto;border-radius:12px;border:1px solid #E9E2F8;display:block;margin:0 auto;">
+                 </div>`
+              : `<div data-gif-slot="${secKey}" style="display:none;margin:10px 0 12px;text-align:center;"></div>`;
+
+          const paragraphs = Array.isArray(sec.paragraphs) ? sec.paragraphs : [];
+          const paragraphsHtml = paragraphs
+            .slice(0, 2)
+            .map(
+              (p) =>
+                `<p style="margin:0 0 8px;font-size:14.5px;line-height:1.78;color:#32294A;">${escapeHtmlAttr(p)}</p>`
+            )
+            .join('');
+
+          const points = Array.isArray(sec.points) ? sec.points : [];
+          const pointsHtml =
+            points.length > 0
+              ? `<ul style="margin:6px 0 10px;padding:0 18px 0 0;color:#32294A;">
+                   ${points
+                     .map(
+                       (pt) =>
+                         `<li style="margin:0 0 7px;font-size:14px;line-height:1.72;">
+                            <strong style="color:#1F1638;">${escapeHtmlAttr(pt.label || '')}</strong>
+                            ${escapeHtmlAttr(pt.text || '')}
+                          </li>`
+                     )
+                     .join('')}
+                 </ul>`
+              : '';
+
+          return `
+            <div style="margin:14px 0 0;padding-top:12px;border-top:1px dashed #EAE4F7;">
+              <h3 style="margin:0 0 8px;font-size:16px;line-height:1.45;font-weight:700;color:#2D1F4F;">
+                ${reactionBadge}${escapeHtmlAttr(sec.heading || '')}
+              </h3>
+              ${gifSlot}
+              ${paragraphsHtml}
+              ${pointsHtml}
+            </div>`;
+        })
+        .join('');
+
+      const sourceLinksHtml =
         validSources.length > 0
-          ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#52476B;">
-               <strong style="color:#2D1F4F;">المصدر الموثّق:</strong>
-               <a href="${escapeHtmlAttr(validSources[0].url)}" target="_blank" rel="noopener noreferrer" style="color:#0E8A9E;text-decoration:underline;">
-                 ${escapeHtmlAttr(validSources[0].title || validSources[0].url)}
-               </a>
-             </p>`
+          ? validSources
+              .map(
+                (src) => `
+                  <a href="${escapeHtmlAttr(src.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;padding:9px 14px;border-radius:10px;background-color:#F0FAFC;border:1px solid #B5E8F0;color:#0B6E7E;font-size:13px;font-weight:700;text-decoration:none;">
+                    المصدر: ${escapeHtmlAttr(src.title || src.url)} ↗
+                  </a>`
+              )
+              .join(' ')
           : '';
 
       return `
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;background-color:#FFFFFF;border:1px solid #E9E2F8;border-radius:16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;background-color:#FFFFFF;border:1px solid #E9E2F8;border-radius:18px;">
           <tr>
-            <td style="padding:22px 24px;text-align:right;direction:rtl;">
+            <td style="padding:24px;text-align:right;direction:rtl;">
               <div style="margin:0 0 10px;">
                 <span style="display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;background-color:${tagStyle.bg};color:${tagStyle.color};border:1px solid ${tagStyle.border};">
                   ${escapeHtmlAttr(art.categoryLabel || 'أبحاث وتقنيات')}
@@ -687,41 +752,175 @@ function buildNewsletterDigestHtml({
                   ${escapeHtmlAttr(art.date || '')}${art.readTime ? ` • ${escapeHtmlAttr(art.readTime)}` : ''}
                 </span>
               </div>
-              <h2 style="margin:0 0 10px;font-size:19px;line-height:1.45;font-weight:700;color:#1F1638;">
+
+              <h2 style="margin:0 0 12px;font-size:20px;line-height:1.45;font-weight:700;color:#1F1638;">
                 ${escapeHtmlAttr(art.title || '')}
               </h2>
-              <p style="margin:0 0 14px;font-size:15px;line-height:1.75;color:#3A3154;">
-                ${escapeHtmlAttr(art.excerpt || '')}
-              </p>
+
               ${
                 art.calloutText
-                  ? `<div style="margin:0 0 14px;padding:12px 14px;background-color:#FEFCE8;border-right:4px solid #6D28D9;border-radius:10px;">
-                       <strong style="display:block;margin-bottom:4px;font-size:13px;color:#3B1764;">${escapeHtmlAttr(art.calloutTitle || 'الخلاصة السريعة')}</strong>
-                       <span style="font-size:14px;line-height:1.65;color:#3A3154;">${escapeHtmlAttr(art.calloutText)}</span>
+                  ? `<div style="margin:0 0 12px;padding:13px 15px;background-color:#FEFCE8;border-right:4px solid #6D28D9;border-radius:10px;">
+                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#3B1764;">📌 ${escapeHtmlAttr(art.calloutTitle || 'الخلاصة المباشرة')}</strong>
+                       <span style="font-size:14.5px;line-height:1.7;color:#2D2446;">${escapeHtmlAttr(art.calloutText)}</span>
+                     </div>`
+                  : `<p style="margin:0 0 12px;font-size:15px;line-height:1.75;color:#32294A;">${escapeHtmlAttr(art.excerpt || '')}</p>`
+              }
+
+              ${sectionsHtml}
+
+              ${
+                art.takeawayText
+                  ? `<div style="margin:14px 0 0;padding:12px 15px;background-color:#FAF6FF;border:1px solid #DDD6FE;border-radius:12px;">
+                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#5B21B6;">✨ ${escapeHtmlAttr(art.takeawayTitle || 'الخلاصة العملية')}</strong>
+                       <span style="font-size:14px;line-height:1.7;color:#32294A;">${escapeHtmlAttr(art.takeawayText)}</span>
                      </div>`
                   : ''
               }
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;">
-                <tr>
-                  <td style="border-radius:10px;background-color:#6D28D9;">
-                    <a href="${escapeHtmlAttr(articleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">
-                      اقرأ المقال كاملاً ←
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              ${sourceRow}
+
+              <div style="margin-top:16px;padding-top:12px;border-top:1px solid #F1ECFA;">
+                <span style="display:block;margin-bottom:8px;font-size:12.5px;color:#5B5273;">
+                  للتفاصيل الإضافية والمراجع الأصلية:
+                </span>
+                <a href="${escapeHtmlAttr(articleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-left:8px;margin-top:6px;padding:9px 16px;border-radius:10px;background-color:#6D28D9;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;">
+                  قراءة المقال كاملاً بالموقع ←
+                </a>
+                ${sourceLinksHtml}
+              </div>
             </td>
           </tr>
         </table>`;
     })
     .join('');
 
-  const previewBanner = isPreview
-    ? `<div style="max-width:620px;margin:0 auto 16px;padding:12px 18px;background-color:#E6F7FA;border:1px solid #99E0EC;border-radius:12px;font-size:14px;color:#0B5563;text-align:right;direction:rtl;">
-         <strong>👁️ معاينة مباشرة لشكل النشرة البريدية الدورية:</strong> هذا هو القالب العربي الفعلي الذي سيصل تلقائياً لبريد المشتركين المفعّلين كل فترة.
-         <a href="${baseOrigin}/#blog" style="color:#6D28D9;font-weight:700;margin-right:8px;">العودة لصفحة المقالات ←</a>
-       </div>`
+  const studioScriptJson = JSON.stringify(studioSectionsMeta).replace(/</g, '\\u003c');
+  const previewStudio = isPreview
+    ? `<aside id="newsletter-preview-studio" style="max-width:640px;margin:0 auto 20px;padding:18px 20px;background-color:#FFFFFF;border:2px solid #C4B5FD;border-radius:16px;font-size:14px;color:#1F1638;text-align:right;direction:rtl;box-shadow:0 8px 24px rgba(109,40,217,0.08);">
+         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+           <div>
+             <strong style="font-size:16px;color:#5B21B6;">👁️ معاينة وتخصيص النشرة البريدية قبل الإرسال</strong>
+             <p style="margin:4px 0 0;font-size:13px;color:#52476B;">الإرسال التلقائي متوقّف تماماً — لا تُرسل النشرة إلا بعد معاينتكِ وإضافة الـ GIFs والرياكشنات التي تحبينها.</p>
+           </div>
+           <div style="display:flex;flex-wrap:wrap;gap:8px;">
+             <button type="button" id="studio-toggle-btn" style="padding:9px 14px;border-radius:10px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-weight:700;cursor:pointer;font-family:inherit;">
+               🎬 إضافة GIFs ورياكشنات للأقسام
+             </button>
+             <button type="button" id="studio-copy-html-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;cursor:pointer;font-family:inherit;">
+               📋 نسخ كود الرسالة الجاهز (HTML)
+             </button>
+             <a href="${baseOrigin}/#blog" style="padding:9px 14px;border-radius:10px;border:1px solid #E2DDF0;background:#FFFFFF;color:#3A3154;font-weight:700;text-decoration:none;">
+               العودة للموقع ←
+             </a>
+           </div>
+         </div>
+         <p id="studio-copy-status" role="status" style="margin:0;font-size:13px;font-weight:700;color:#0E8A9E;display:none;"></p>
+         <div id="studio-editor-panel" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid #EAE4F7;">
+           <p style="margin:0 0 12px;font-size:13px;color:#473E63;">
+             اختاري رياكشن أو الصقي رابط GIF (مثلاً من Giphy أو Tenor) لأي قسم، وسيظهر مباشرة داخل الرسالة أدناه:
+           </p>
+           <div id="studio-sections-list"></div>
+         </div>
+       </aside>
+       <script>
+         (function(){
+           var meta = ${studioScriptJson};
+           var toggleBtn = document.getElementById('studio-toggle-btn');
+           var panel = document.getElementById('studio-editor-panel');
+           var listEl = document.getElementById('studio-sections-list');
+           var copyBtn = document.getElementById('studio-copy-html-btn');
+           var copyStatus = document.getElementById('studio-copy-status');
+           var quickEmojis = ['💡','🤯','🎯','🔥','👏','⚡','👀','✅'];
+
+           if (toggleBtn && panel) {
+             toggleBtn.addEventListener('click', function(){
+               var open = panel.style.display !== 'none';
+               panel.style.display = open ? 'none' : 'block';
+             });
+           }
+
+           if (listEl) {
+             meta.forEach(function(item){
+               var row = document.createElement('div');
+               row.style.cssText = 'margin:0 0 12px;padding:12px;border-radius:12px;background:#FAF8FF;border:1px solid #E9E2F8;';
+               row.innerHTML =
+                 '<div style="font-size:12px;color:#6D28D9;font-weight:700;margin-bottom:2px;">' + item.articleTitle + '</div>' +
+                 '<div style="font-size:14px;font-weight:700;color:#1F1638;margin-bottom:8px;">القسم: ' + item.sectionHeading + '</div>' +
+                 '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;">' +
+                   '<span style="font-size:12px;color:#52476B;">رياكشن سريع:</span>' +
+                   quickEmojis.map(function(em){
+                     return '<button type="button" data-em="' + em + '" style="padding:4px 8px;border-radius:8px;border:1px solid #DDD6FE;background:#FFF;cursor:pointer;font-size:14px;">' + em + '</button>';
+                   }).join('') +
+                   '<input type="text" data-reaction-input placeholder="أو اكتبي رياكشن مخصّص..." style="flex:1;min-width:140px;padding:6px 10px;border-radius:8px;border:1px solid #D4CBEB;font-family:inherit;font-size:13px;">' +
+                 '</div>' +
+                 '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+                   '<input type="url" data-gif-input placeholder="رابط GIF لهذا القسم (https://...gif)" style="flex:2;min-width:200px;padding:6px 10px;border-radius:8px;border:1px solid #D4CBEB;font-family:inherit;font-size:13px;direction:ltr;">' +
+                   '<input type="text" data-alt-input placeholder="وصف بديل للصورة (Alt للوصولية)" style="flex:1;min-width:160px;padding:6px 10px;border-radius:8px;border:1px solid #D4CBEB;font-family:inherit;font-size:13px;">' +
+                 '</div>';
+
+               var reactionInput = row.querySelector('[data-reaction-input]');
+               var gifInput = row.querySelector('[data-gif-input]');
+               var altInput = row.querySelector('[data-alt-input]');
+
+               function syncSlot(){
+                 var rSlot = document.querySelector('[data-reaction-slot="' + item.key + '"]');
+                 if (rSlot) {
+                   var rVal = reactionInput.value.trim();
+                   rSlot.textContent = rVal;
+                   rSlot.style.display = rVal ? 'inline-block' : 'none';
+                 }
+                 var gSlot = document.querySelector('[data-gif-slot="' + item.key + '"]');
+                 if (gSlot) {
+                   var gUrl = gifInput.value.trim();
+                   if (/^https?:\\/\\//i.test(gUrl)) {
+                     gSlot.innerHTML = '';
+                     var img = document.createElement('img');
+                     img.src = gUrl;
+                     img.alt = altInput.value.trim() || item.sectionHeading;
+                     img.style.cssText = 'max-width:100%;height:auto;border-radius:12px;border:1px solid #E9E2F8;display:block;margin:0 auto;';
+                     gSlot.appendChild(img);
+                     gSlot.style.display = 'block';
+                   } else {
+                     gSlot.innerHTML = '';
+                     gSlot.style.display = 'none';
+                   }
+                 }
+               }
+
+               row.querySelectorAll('[data-em]').forEach(function(btn){
+                 btn.addEventListener('click', function(){
+                   reactionInput.value = btn.getAttribute('data-em');
+                   syncSlot();
+                 });
+               });
+               reactionInput.addEventListener('input', syncSlot);
+               gifInput.addEventListener('input', syncSlot);
+               altInput.addEventListener('input', syncSlot);
+               listEl.appendChild(row);
+             });
+           }
+
+           if (copyBtn) {
+             copyBtn.addEventListener('click', async function(){
+               var clone = document.documentElement.cloneNode(true);
+               var studio = clone.querySelector('#newsletter-preview-studio');
+               if (studio) studio.remove();
+               clone.querySelectorAll('script').forEach(function(s){ s.remove(); });
+               var cleanHtml = '<!DOCTYPE html>\\n' + clone.outerHTML;
+               try {
+                 await navigator.clipboard.writeText(cleanHtml);
+                 if (copyStatus) {
+                   copyStatus.textContent = '✓ تم نسخ كود الرسالة النظيف بالكامل (مع الـ GIFs والرياكشنات وبدون لوحة المعاينة)!';
+                   copyStatus.style.display = 'block';
+                 }
+               } catch (e) {
+                 if (copyStatus) {
+                   copyStatus.textContent = 'تعذّر النسخ التلقائي — يمكنك حفظ الصفحة مباشرة.';
+                   copyStatus.style.display = 'block';
+                 }
+               }
+             });
+           }
+         })();
+       </script>`
     : '';
 
   const safeUnsub = unsubscribeUrl || `${baseOrigin}/#profile`;
@@ -734,8 +933,8 @@ function buildNewsletterDigestHtml({
   <title>النشرة الدورية — تحدّي الوصولية</title>
 </head>
 <body style="margin:0;padding:24px 12px;background-color:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;color:#1F1638;direction:rtl;text-align:right;">
-  ${previewBanner}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:620px;margin:0 auto;">
+  ${previewStudio}
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;margin:0 auto;">
     <!-- الترويسة -->
     <tr>
       <td style="background:linear-gradient(135deg,#6D28D9 0%,#9333EA 55%,#0E8A9E 100%);background-color:#6D28D9;border-radius:20px;padding:28px 26px;text-align:right;direction:rtl;">
@@ -744,18 +943,18 @@ function buildNewsletterDigestHtml({
             النشرة الدورية للوصولية الرقمية • ${escapeHtmlAttr(issueDate)}
           </span>
         </div>
-        <h1 style="margin:0 0 8px;font-size:25px;line-height:1.35;color:#FFFFFF;font-weight:700;">
-          ملخّص أحدث أبحاث ومعايير الوصولية الرقمية
+        <h1 style="margin:0 0 8px;font-size:24px;line-height:1.38;color:#FFFFFF;font-weight:700;">
+          الخلاصة الوافية لأحدث أبحاث ومعايير الوصولية الرقمية
         </h1>
         <p style="margin:0;font-size:15px;line-height:1.7;color:#F5F0FF;">
-          أهلاً ${firstName}، جمعنا لكِ ولك خلاصة مُنتقاة وموثّقة من أحدث تحديثات W3C وWCAG والأبحاث العلمية في الوصولية الرقمية.
+          أهلاً ${firstName}، لخّصنا لكِ ولك أهم ما جاء في أحدث مقالاتنا العلمية والتقنية لتستفيد من الفكرة الكاملة مباشرة داخل هذه الرسالة — وللمزيد من التفاصيل تجد رابط المقال والمصدر أسفل كل خلاصة.
         </p>
       </td>
     </tr>
 
     <tr><td style="height:20px;"></td></tr>
 
-    <!-- بطاقات المقالات -->
+    <!-- بطاقات الخلاصات الوافية -->
     <tr>
       <td>
         ${cardsHtml}
@@ -2184,9 +2383,5 @@ server.listen(PORT, HOST, () => {
   console.log(`Accessibility Game server listening on http://${HOST}:${PORT}`);
   console.log(`Persistent storage directory: ${DATA_DIR}`);
   console.log(`OAuth providers configured -> Google: ${hasGoogleAuth}, LinkedIn: ${hasLinkedInAuth}`);
-  console.log(`Newsletter provider configured -> ${hasEmailProvider ? (BREVO_API_KEY ? 'Brevo' : 'Resend') : 'Preview Only (set BREVO_API_KEY or RESEND_API_KEY + NEWSLETTER_FROM_EMAIL)'}`);
-  if (hasEmailProvider) {
-    setTimeout(() => runScheduledNewsletterCheck(), 30000);
-    setInterval(() => runScheduledNewsletterCheck(), 24 * 60 * 60 * 1000);
-  }
+  console.log('Newsletter auto-send is DISABLED — manual preview & approval required before sending.');
 });

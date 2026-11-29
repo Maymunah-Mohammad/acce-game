@@ -435,6 +435,16 @@
       return true;
     });
 
+    /* حالة الاشتراك في النشرة البريدية */
+    const isNewsletterOptIn = Boolean(
+      (serverData && serverData.user && serverData.user.newsletterOptIn) ||
+        (currentUser && currentUser.newsletterOptIn)
+    );
+    const newsletterEmail =
+      (serverData && serverData.user && serverData.user.email) ||
+      (currentUser && currentUser.email) ||
+      '';
+
     /* المقالات المقروءة وغير المقروءة */
     const unreadArticles = articles.filter((a) => !readArticlesSet.has(a.slug));
     const readArticles = articles.filter((a) => readArticlesSet.has(a.slug));
@@ -753,21 +763,27 @@
               <strong>✉️ النشرة البريدية الدورية لملخصات المقالات</strong>
               <p>
                 ${
-                  data.user.newsletterOptIn
-                    ? `مفعّلة على بريدك (${escapeHtml(data.user.email || '')}) — ستصلك خلاصة أحدث الأبحاث ومعايير WCAG دورياً.`
-                    : `اشترك بضغطة واحدة لتصلك خلاصة أحدث مقالات وأبحاث الوصولية على بريدك (${escapeHtml(data.user.email || '')}) مع إمكانية الإلغاء في أي وقت.`
+                  currentUser
+                    ? isNewsletterOptIn
+                      ? `مفعّلة على بريدك (${escapeHtml(newsletterEmail)}) — ستصلك خلاصة وافية لأحدث الأبحاث ومعايير WCAG دورياً.`
+                      : `اشترك بضغطة واحدة لتصلك خلاصة وافية لأحدث مقالات وأبحاث الوصولية على بريدك (${escapeHtml(newsletterEmail)}) مع إمكانية الإلغاء في أي وقت.`
+                    : 'سجّل دخولك عبر Google أو LinkedIn لتفعيل الاشتراك في النشرة الدورية بضغطة واحدة.'
                 }
               </p>
             </div>
             <div class="profile-newsletter-actions">
-              <button
-                type="button"
-                class="btn ${data.user.newsletterOptIn ? 'btn-secondary' : 'btn-primary'}"
-                id="profile-newsletter-toggle-btn"
-                aria-pressed="${data.user.newsletterOptIn ? 'true' : 'false'}"
-              >
-                ${data.user.newsletterOptIn ? 'إلغاء الاشتراك في النشرة' : 'تفعيل الاشتراك في النشرة'}
-              </button>
+              ${
+                currentUser
+                  ? `<button
+                      type="button"
+                      class="btn ${isNewsletterOptIn ? 'btn-secondary' : 'btn-primary'}"
+                      id="profile-newsletter-toggle-btn"
+                      aria-pressed="${isNewsletterOptIn ? 'true' : 'false'}"
+                    >
+                      ${isNewsletterOptIn ? 'إلغاء الاشتراك في النشرة' : 'تفعيل الاشتراك في النشرة'}
+                    </button>`
+                  : '<button type="button" class="btn btn-primary" data-trigger-signin>سجّل دخولك للاشتراك</button>'
+              }
               <a
                 href="/api/newsletter/preview"
                 target="_blank"
@@ -869,9 +885,9 @@
 
     /* تفعيل/إلغاء الاشتراك في النشرة البريدية من الملف الشخصي */
     const newsletterBtn = rootEl.querySelector('#profile-newsletter-toggle-btn');
-    if (newsletterBtn) {
+    if (newsletterBtn && currentUser) {
       newsletterBtn.addEventListener('click', async () => {
-        const nextVal = !Boolean(data.user.newsletterOptIn);
+        const nextVal = !isNewsletterOptIn;
         newsletterBtn.disabled = true;
         try {
           const res = await fetch('/api/newsletter/toggle', {
@@ -884,11 +900,13 @@
             if (typeof window.__a11ySyncNewsletterState === 'function') {
               window.__a11ySyncNewsletterState(Boolean(out.subscribed));
             }
-            announce(
-              out.subscribed
-                ? 'تم تفعيل اشتراكك في النشرة البريدية الدورية بنجاح.'
-                : 'تم إلغاء اشتراكك في النشرة البريدية بنجاح.'
-            );
+            if (deps && typeof deps.announce === 'function') {
+              deps.announce(
+                out.subscribed
+                  ? 'تم تفعيل اشتراكك في النشرة البريدية الدورية بنجاح.'
+                  : 'تم إلغاء اشتراكك في النشرة البريدية بنجاح.'
+              );
+            }
             renderMyProfile();
             return;
           }
