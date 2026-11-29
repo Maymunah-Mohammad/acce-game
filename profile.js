@@ -129,8 +129,8 @@
      رسم مخطّط النجمة / الرادار (10-Axis Star Plot — Pure SVG + Accessibility)
      ======================================================================== */
   function buildStarPlotSvg(topics, masteryByTopicId) {
-    const cx = 280;
-    const cy = 225;
+    const cx = 300;
+    const cy = 228;
     const maxR = 132;
     const count = topics.length;
     const rings = [25, 50, 75, 100];
@@ -162,12 +162,14 @@
       })
       .join('');
 
-    /* المحاور الشعاعية العشرة + تسميات المحاور */
+    /* المحاور الشعاعية العشرة + أرقام وتسميات المحاور */
     const spokesHtml = topics
       .map((topic, idx) => {
+        const topicNum = topic.num || idx + 1;
         const outer = pointAt(idx, 100);
         const labelPos = pointAt(idx, 126);
         const shortName = SHORT_TOPIC_LABELS[topic.id] || topic.ar;
+        const axisText = `${topicNum}. ${shortName}`;
         const info = masteryByTopicId[topic.id];
         const value = info ? info.accuracy : 0;
         const anchor =
@@ -180,9 +182,9 @@
 
         return `
           <line x1="${cx}" y1="${cy}" x2="${outer.x}" y2="${outer.y}" class="star-spoke" />
-          <g class="star-axis-label-group" data-star-topic="${escapeHtml(topic.id)}" tabindex="0" role="button" aria-label="${escapeHtml(topic.ar)}: ${info ? `${value}%` : 'لم يُنجز بعد'}">
+          <g class="star-axis-label-group" data-star-topic="${escapeHtml(topic.id)}" tabindex="0" role="button" aria-label="المحور ${topicNum}: ${escapeHtml(topic.ar)} — ${info ? `${value}%` : 'لم يُنجز بعد'}">
             <text x="${labelPos.x}" y="${labelPos.y + dy}" text-anchor="${anchor}" class="star-axis-label ${info ? 'is-completed' : ''}">
-              ${escapeHtml(shortName)}
+              ${escapeHtml(axisText)}
             </text>
             ${
               info
@@ -201,6 +203,7 @@
       return {
         ...pointAt(idx, val),
         topic,
+        topicNum: topic.num || idx + 1,
         info,
         rawVal: info ? info.accuracy : 0,
       };
@@ -221,7 +224,7 @@
             class="${dotClass}"
             data-star-topic="${escapeHtml(p.topic.id)}"
           >
-            <title>${escapeHtml(p.topic.ar)}: ${p.info ? `${p.rawVal}%` : 'لم يبدأ بعد'}</title>
+            <title>المحور ${p.topicNum}: ${escapeHtml(p.topic.ar)} — ${p.info ? `${p.rawVal}%` : 'لم يبدأ بعد'}</title>
           </circle>
         `;
       })
@@ -236,7 +239,7 @@
     return `
       <svg
         class="star-plot-svg"
-        viewBox="0 0 560 455"
+        viewBox="0 0 600 460"
         role="img"
         aria-label="${escapeHtml(summaryText)}"
       >
@@ -876,12 +879,14 @@
     /* تفاعل النقر / التركيز على محاور مخطّط النجمة */
     const detailBox = rootEl.querySelector('#star-selected-detail');
     const selectStarTopic = (topicId) => {
-      const topic = topics.find((t) => t.id === topicId);
+      const topicIdx = topics.findIndex((t) => t.id === topicId);
+      const topic = topicIdx >= 0 ? topics[topicIdx] : null;
       if (!topic || !detailBox) return;
+      const topicNum = topic.num || topicIdx + 1;
       const info = mastery[topic.id];
       detailBox.innerHTML = info
-        ? `<strong>${escapeHtml(topic.ar)} (${escapeHtml(topic.en)}):</strong> دقة <strong>${info.accuracy}%</strong> • ${info.errors === 0 ? 'بلا أخطاء' : `${info.errors} أخطاء`} • الوقت ${formatDurationAr(info.durationSeconds)}.`
-        : `<strong>${escapeHtml(topic.ar)} (${escapeHtml(topic.en)}):</strong> لم يُنجز هذا المحور بعد — <a href="#play/${escapeHtml(topic.id)}">استعرض المحور الآن ←</a>`;
+        ? `<strong>المحور ${topicNum} — ${escapeHtml(topic.ar)} (${escapeHtml(topic.en)}):</strong> دقة <strong>${info.accuracy}%</strong> • ${info.errors === 0 ? 'بلا أخطاء' : `${info.errors} أخطاء`} • الوقت ${formatDurationAr(info.durationSeconds)}.`
+        : `<strong>المحور ${topicNum} — ${escapeHtml(topic.ar)} (${escapeHtml(topic.en)}):</strong> لم يُنجز هذا المحور بعد — <a href="#play/${escapeHtml(topic.id)}">استعرض المحور الآن ←</a>`;
     };
 
     rootEl.querySelectorAll('[data-star-topic]').forEach((el) => {
