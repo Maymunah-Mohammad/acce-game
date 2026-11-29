@@ -650,7 +650,6 @@ export function buildOwnerDashboardHtml({ user }) {
     <header class="topbar">
       <div>
         <h1>لوحة المدير — تحدّي الوصولية</h1>
-        <p>حساب المدير الموثّق: ${escapeHtml(user.name)} (<span class="mono">${escapeHtml(user.email)}</span>)</p>
       </div>
       <div class="topbar-actions">
         <a href="/api/newsletter/preview" class="btn btn-white">معاينة وتخصيص النشرة</a>
