@@ -5314,6 +5314,224 @@ button.event-side-card:disabled {
   box-shadow: var(--shadow-sm);
 }
 
+/* أدوات المدير الحصرية لإضافة GIFs مباشرة داخل المقالات (تظهر لصاحب الموقع فقط) */
+.blog-admin-gif-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--purple-soft);
+  border: 1px solid var(--purple-border);
+  color: var(--ink-body);
+  font-size: 0.88rem;
+}
+
+.blog-admin-gif-banner strong {
+  color: var(--purple);
+}
+
+.blog-admin-preview-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: var(--purple);
+  color: #FFFFFF;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.blog-admin-preview-link:hover {
+  background: var(--purple-dark);
+}
+
+.blog-gif-editor {
+  margin: 0.5rem 0 1rem;
+}
+
+.blog-gif-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.blog-gif-toggle-btn {
+  padding: 0.45rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--purple);
+  background: var(--purple-soft);
+  color: var(--purple-dark);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.blog-gif-toggle-btn:hover {
+  background: #EDE9FE;
+}
+
+.blog-gif-clear-btn {
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid #FBCFE8;
+  background: #FDF2F8;
+  color: #BE185D;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.blog-gif-save-badge {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--sky-dark);
+}
+
+.blog-gif-save-badge.is-error {
+  color: #BE185D;
+}
+
+.blog-gif-drawer {
+  margin-top: 0.65rem;
+  padding: 0.9rem;
+  border-radius: var(--radius-md);
+  background: #FAF8FF;
+  border: 1.5px solid var(--purple-border);
+}
+
+.blog-gif-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.blog-gif-chip {
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--purple-border);
+  background: #FFFFFF;
+  color: var(--purple-dark);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.blog-gif-chip:hover {
+  background: var(--purple-soft);
+}
+
+.blog-gif-search-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.blog-gif-search-input,
+.blog-gif-url-input,
+.blog-gif-alt-input {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid #D4CBEB;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.blog-gif-search-input {
+  flex: 1;
+}
+
+.blog-gif-search-btn {
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--purple);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.blog-gif-status {
+  margin: 0 0 0.6rem;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.blog-gif-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.blog-gif-item-btn {
+  padding: 0;
+  border: 2px solid var(--purple-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #FFFFFF;
+  cursor: pointer;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.blog-gif-item-btn:hover {
+  border-color: var(--purple);
+}
+
+.blog-gif-item-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.blog-gif-manual-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #EAE4F7;
+}
+
+.blog-gif-url-input {
+  flex: 2;
+  min-width: 190px;
+  direction: ltr;
+}
+
+.blog-gif-alt-input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.blog-gif-apply-btn {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--sky-dark);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* احترام تفضيل تقليل الحركة (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   html {
