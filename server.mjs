@@ -19,7 +19,6 @@ import {
   buildOwnerAnalyticsPayload,
   buildAnonymizedResearchCsv,
   buildTopicsSummaryCsv,
-  buildSubscribersCsv,
   buildOwnerDashboardHtml,
 } from './owner-dashboard.mjs';
 
@@ -923,16 +922,23 @@ function buildNewsletterDigestHtml({
              <button type="button" id="studio-save-all-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#0E8A9E;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
                حفظ جميع الـ GIFs الآن
              </button>
+             <button type="button" id="studio-send-test-btn" style="padding:9px 14px;border-radius:10px;border:1.5px solid #6D28D9;background:#FFFFFF;color:#5B21B6;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
+               إرسال تجريبي لبريدي
+             </button>
+             <button type="button" id="studio-send-all-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
+               اعتماد وإرسال للمشتركين الآن
+             </button>
              <button type="button" id="studio-mode-btn" style="padding:9px 13px;border-radius:10px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
                إخفاء أزرار التعديل للمعاينة
              </button>
-             <button type="button" id="studio-copy-html-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
-               نسخ كود الرسالة الجاهز (HTML)
-             </button>
-             <a href="${baseOrigin}/#blog" style="padding:9px 13px;border-radius:10px;border:1px solid #E2DDF0;background:#FFFFFF;color:#3A3154;font-weight:700;font-size:13px;text-decoration:none;">
-               العودة للموقع ←
+             <a href="/owner" style="padding:9px 13px;border-radius:10px;border:1px solid #E2DDF0;background:#FFFFFF;color:#3A3154;font-weight:700;font-size:13px;text-decoration:none;">
+               لوحة المدير ←
              </a>
            </div>
+         </div>
+         <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+           <label for="studio-subject-input" style="font-size:12.5px;font-weight:700;color:#4C1D95;">عنوان الرسالة البريدية:</label>
+           <input type="text" id="studio-subject-input" value="${escapeHtmlAttr(digestArticles[0]?.title ? `ملخّص الوصولية الرقمية: ${digestArticles[0].title}` : 'ملخّص أحدث مقالات الوصولية الرقمية')}" style="flex:1;min-width:240px;padding:7px 11px;border-radius:9px;border:1px solid #D4CBEB;background:#FAF8FF;font-family:inherit;font-size:13px;color:#1F1638;">
          </div>
          <p id="studio-copy-status" role="status" style="margin:8px 0 0;font-size:13px;font-weight:700;color:#0E8A9E;display:none;"></p>
        </aside>`
@@ -941,8 +947,10 @@ function buildNewsletterDigestHtml({
   const previewStudioScript = isPreview
     ? `<script data-studio-only="1">
          (function(){
-           var copyBtn = document.getElementById('studio-copy-html-btn');
            var saveAllBtn = document.getElementById('studio-save-all-btn');
+           var sendTestBtn = document.getElementById('studio-send-test-btn');
+           var sendAllBtn = document.getElementById('studio-send-all-btn');
+           var subjectInput = document.getElementById('studio-subject-input');
            var modeBtn = document.getElementById('studio-mode-btn');
            var copyStatus = document.getElementById('studio-copy-status');
            var hideEditors = false;
@@ -1173,24 +1181,81 @@ function buildNewsletterDigestHtml({
              });
            }
 
-           if (copyBtn) {
-             copyBtn.addEventListener('click', async function(){
-               var clone = document.documentElement.cloneNode(true);
-               clone.querySelectorAll('[data-studio-only]').forEach(function(el){ el.remove(); });
-               clone.querySelectorAll('script').forEach(function(s){ s.remove(); });
-               var cleanHtml = '<!DOCTYPE html>\\n' + clone.outerHTML;
+           if (sendTestBtn) {
+             sendTestBtn.addEventListener('click', async function(){
+               sendTestBtn.disabled = true;
+               if (copyStatus) {
+                 copyStatus.textContent = 'جارٍ إرسال نسخة تجريبية إلى بريدك الآن...';
+                 copyStatus.style.color = '#6D28D9';
+                 copyStatus.style.display = 'block';
+               }
                try {
-                 await navigator.clipboard.writeText(cleanHtml);
+                 var res = await fetch('/api/owner/newsletter/send-test', {
+                   method: 'POST',
+                   headers: { 'Content-Type': 'application/json' },
+                   body: JSON.stringify({ subject: subjectInput ? subjectInput.value.trim() : '' })
+                 });
+                 var out = await res.json().catch(function(){ return {}; });
                  if (copyStatus) {
-                   copyStatus.textContent = 'تم نسخ كود الرسالة النظيف بالكامل (مع الـ GIFs المحفوظة وبدون أي أزرار تعديل)!';
+                   copyStatus.textContent = res.ok && out.ok
+                     ? ('تم إرسال النسخة التجريبية بنجاح إلى بريدك عبر ' + (out.provider || 'Brevo') + ' ✓')
+                     : (out.error || 'تعذّر الإرسال التجريبي.');
+                   copyStatus.style.color = res.ok && out.ok ? '#0E8A9E' : '#BE185D';
                    copyStatus.style.display = 'block';
                  }
                } catch (e) {
                  if (copyStatus) {
-                   copyStatus.textContent = 'تعذّر النسخ التلقائي — يمكنك حفظ الصفحة مباشرة.';
+                   copyStatus.textContent = 'تعذّر الاتصال بالخادم للإرسال التجريبي.';
+                   copyStatus.style.color = '#BE185D';
                    copyStatus.style.display = 'block';
                  }
                }
+               sendTestBtn.disabled = false;
+             });
+           }
+
+           if (sendAllBtn) {
+             sendAllBtn.addEventListener('click', async function(){
+               var statusRes = await fetch('/api/newsletter/status').then(function(r){ return r.json(); }).catch(function(){ return { subscribersCount: 0 }; });
+               var count = Number(statusRes.subscribersCount || 0);
+               if (count <= 0) {
+                 if (copyStatus) {
+                   copyStatus.textContent = 'لا يوجد مشتركون مفعّلون حالياً لإرسال النشرة إليهم.';
+                   copyStatus.style.color = '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+                 return;
+               }
+               var okConfirm = window.confirm('هل أنتِ متأكدة من اعتماد وإرسال هذه النشرة الآن إلى ' + count + ' مشترك مفعّل؟');
+               if (!okConfirm) return;
+               sendAllBtn.disabled = true;
+               if (copyStatus) {
+                 copyStatus.textContent = 'جارٍ إرسال النشرة مباشرة من الخادم إلى ' + count + ' مشترك...';
+                 copyStatus.style.color = '#6D28D9';
+                 copyStatus.style.display = 'block';
+               }
+               try {
+                 var res = await fetch('/api/owner/newsletter/send-all', {
+                   method: 'POST',
+                   headers: { 'Content-Type': 'application/json' },
+                   body: JSON.stringify({ confirm: true, subject: subjectInput ? subjectInput.value.trim() : '' })
+                 });
+                 var out = await res.json().catch(function(){ return {}; });
+                 if (copyStatus) {
+                   copyStatus.textContent = res.ok && out.ok
+                     ? ('تم إرسال النشرة بنجاح إلى ' + out.sentCount + ' من أصل ' + out.totalSubscribers + ' مشترك ✓')
+                     : (out.error || 'تعذّر إرسال النشرة.');
+                   copyStatus.style.color = res.ok && out.ok ? '#0E8A9E' : '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+               } catch (e) {
+                 if (copyStatus) {
+                   copyStatus.textContent = 'تعذّر الاتصال بالخادم لإرسال النشرة.';
+                   copyStatus.style.color = '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+               }
+               sendAllBtn.disabled = false;
              });
            }
          })();
@@ -2460,17 +2525,141 @@ const server = http.createServer(async (req, res) => {
       return res.end(csv);
     }
 
-    if (pathname === '/api/owner/export/subscribers.csv' && req.method === 'GET') {
+    if (pathname === '/api/owner/newsletter/send-test' && req.method === 'POST') {
       const sessionUser = getSessionUser(req);
       if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
       if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
-      const csv = buildSubscribersCsv(db);
-      res.writeHead(200, {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="newsletter-subscribers.csv"',
-        'Cache-Control': 'no-store',
+      if (!hasEmailProvider) {
+        return sendJson(res, 400, {
+          error: 'مزوّد الإرسال (Brevo) غير مربوط بعد — أضيفي BREVO_API_KEY و NEWSLETTER_FROM_EMAIL في Railway.',
+        });
+      }
+
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        body = {};
+      }
+      const articles = loadBlogArticles();
+      const savedGifs = loadSavedSectionGifs();
+      const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
+      const subject =
+        (typeof body.subject === 'string' && body.subject.trim()) ||
+        `[تجريبي] ملخّص الوصولية الرقمية: ${articles[0]?.title || 'عدد جديد'}`;
+      const token = getOrCreateNewsletterToken(sessionUser.id);
+      const unsubscribeUrl = `${baseOrigin}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
+      const html = buildNewsletterDigestHtml({
+        recipientName: sessionUser.name,
+        articles,
+        baseOrigin,
+        unsubscribeUrl,
+        isPreview: false,
+        savedGifs,
       });
-      return res.end(csv);
+
+      try {
+        await sendEmailViaProvider({
+          to: sessionUser.email,
+          toName: sessionUser.name,
+          subject,
+          html,
+          unsubscribeUrl,
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
+        });
+      } catch (err) {
+        return sendJson(res, 502, {
+          error: `فشل الإرسال عبر مزوّد البريد: ${err.message}`,
+        });
+      }
+    }
+
+    if (pathname === '/api/owner/newsletter/send-all' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      if (!hasEmailProvider) {
+        return sendJson(res, 400, {
+          error: 'مزوّد الإرسال (Brevo) غير مربوط بعد — أضيفي BREVO_API_KEY و NEWSLETTER_FROM_EMAIL في Railway.',
+        });
+      }
+
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'طلب غير صالح.' });
+      }
+      if (body.confirm !== true) {
+        return sendJson(res, 400, { error: 'يتطلب الإرسال تأكيداً صريحاً من المدير.' });
+      }
+
+      const subscribers = db
+        .prepare(
+          `SELECT id, name, email, newsletter_token
+           FROM users
+           WHERE newsletter_opt_in = 1 AND email != ''`
+        )
+        .all();
+
+      if (subscribers.length === 0) {
+        return sendJson(res, 400, { error: 'لا يوجد مشتركون مفعّلون حالياً.' });
+      }
+
+      const articles = loadBlogArticles();
+      const savedGifs = loadSavedSectionGifs();
+      const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
+      const subject =
+        (typeof body.subject === 'string' && body.subject.trim()) ||
+        `ملخّص الوصولية الرقمية: ${articles[0]?.title || 'عدد جديد'}`;
+
+      let sentCount = 0;
+      let failedCount = 0;
+      for (const sub of subscribers) {
+        const token = sub.newsletter_token || getOrCreateNewsletterToken(sub.id);
+        const unsubscribeUrl = `${baseOrigin}/api/newsletter/unsubscribe?token=${encodeURIComponent(token)}`;
+        const html = buildNewsletterDigestHtml({
+          recipientName: sub.name,
+          articles,
+          baseOrigin,
+          unsubscribeUrl,
+          isPreview: false,
+          savedGifs,
+        });
+        try {
+          await sendEmailViaProvider({
+            to: sub.email,
+            toName: sub.name,
+            subject,
+            html,
+            unsubscribeUrl,
+          });
+          sentCount += 1;
+        } catch (err) {
+          failedCount += 1;
+          console.error(`فشل إرسال النشرة للمشترك #${sub.id}:`, err.message);
+        }
+      }
+
+      if (sentCount > 0) {
+        const insertStmt = db.prepare(
+          'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
+        );
+        for (const art of articles.slice(0, 4)) {
+          if (art && art.slug) insertStmt.run(art.slug, sentCount);
+        }
+      }
+
+      return sendJson(res, 200, {
+        ok: sentCount > 0,
+        sentCount,
+        failedCount,
+        totalSubscribers: subscribers.length,
+        provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
+      });
     }
 
     /* 3. واجهة لوحة الصدارة (قراءة مجمّعة لكل لاعب) */

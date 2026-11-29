@@ -111,16 +111,13 @@ export function buildOwnerAnalyticsPayload(db) {
   const articlesReadTotal = activities.filter((a) => a.activity_type === 'article').length;
   const eventsPlayedTotal = activities.filter((a) => a.activity_type === 'event').length;
 
-  /* 2) المشتركون في النشرة + تقييمات كل عدد */
-  const subscribers = users
-    .filter((u) => Number(u.newsletter_opt_in) === 1 && u.email)
-    .map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      provider: u.provider,
-      subscribedAt: u.newsletter_updated_at || u.created_at,
-    }));
+  /* 2) إحصاءات المشتركين في النشرة (أرقام إجمالية فقط دون عرض الإيميلات حمايةً للخصوصية) + تقييمات كل عدد */
+  const optedInUsers = users.filter((u) => Number(u.newsletter_opt_in) === 1 && u.email);
+  const subscribersCount = optedInUsers.length;
+  const subscribersByProvider = {
+    google: optedInUsers.filter((u) => u.provider === 'google').length,
+    linkedin: optedInUsers.filter((u) => u.provider === 'linkedin').length,
+  };
 
   const issuesMap = new Map();
   for (const r of ratings) {
@@ -297,16 +294,15 @@ ${latexRows}
 \\end{tabular}
 \\end{table}`;
 
-  /* جدول اللاعبين التفصيلي للمدير */
-  const playersTable = users.map((u) => {
+  /* جدول اللاعبين للمدير (بدون عرض البريد الإلكتروني التزاماً بخصوصية البيانات PDPL) */
+  const playersTable = users.map((u, idx) => {
     const pKey = `u:${u.id}`;
     const accs = playerAccListMap.get(pKey) || [];
     const durs = playerDurListMap.get(pKey) || [];
     const topicsDone = playerTopicsMap.has(pKey) ? playerTopicsMap.get(pKey).size : 0;
     return {
-      id: u.id,
+      participantCode: `P${String(users.length - idx).padStart(3, '0')}`,
       name: u.name,
-      email: u.email,
       provider: u.provider,
       topicsCompleted: topicsDone,
       attempts: accs.length,
@@ -342,10 +338,10 @@ ${latexRows}
       eventsPlayedTotal,
     },
     newsletter: {
-      subscribersCount: subscribers.length,
+      subscribersCount,
+      subscribersByProvider,
       optInRatePct:
-        users.length > 0 ? Math.round((subscribers.length / users.length) * 100) : 0,
-      subscribers,
+        users.length > 0 ? Math.round((subscribersCount / users.length) * 100) : 0,
       totalRatings: ratings.length,
       issues: newsletterIssues,
     },
@@ -499,16 +495,6 @@ export function buildTopicsSummaryCsv(db) {
         .map(csvEscape)
         .join(',')
     );
-  }
-  return `\uFEFF${lines.join('\n')}\n`;
-}
-
-export function buildSubscribersCsv(db) {
-  const payload = buildOwnerAnalyticsPayload(db);
-  const header = ['user_id', 'name', 'email', 'provider', 'subscribed_at_utc'];
-  const lines = [header.join(',')];
-  for (const s of payload.newsletter.subscribers) {
-    lines.push([s.id, s.name, s.email, s.provider, s.subscribedAt].map(csvEscape).join(','));
   }
   return `\uFEFF${lines.join('\n')}\n`;
 }
@@ -805,35 +791,25 @@ export function buildOwnerDashboardHtml({ user }) {
           }).join('')
         : '<p style="color:#62587D">لم تُسجَّل تقييمات لأي عدد من النشرة بعد.</p>';
 
-      var subsRows = nl.subscribers.length > 0
-        ? nl.subscribers.map(function(s){
-            return '<tr><td>' + esc(s.name) + '</td><td class="mono">' + esc(s.email) + '</td><td>' + esc(s.provider) + '</td><td class="mono">' + esc(s.subscribedAt) + '</td></tr>';
-          }).join('')
-        : '<tr><td colspan="4" style="text-align:center;color:#62587D">لا يوجد مشتركون مفعّلون في النشرة البريدية بعد.</td></tr>';
-
       document.getElementById('panel-newsletter').innerHTML =
         '<div class="kpi-grid">' +
           '<div class="kpi"><span class="kpi-label">المشتركون في النشرة البريدية</span><strong class="kpi-val">' + nl.subscribersCount + '</strong><span class="kpi-sub">من أصل ' + c.registeredUsers + ' مستخدم مسجّل (' + nl.optInRatePct + '%)</span></div>' +
+          '<div class="kpi"><span class="kpi-label">توزيع المشتركين حسب المنصة</span><strong class="kpi-val">' + nl.subscribersByProvider.google + ' / ' + nl.subscribersByProvider.linkedin + '</strong><span class="kpi-sub">Google / LinkedIn (الإيميلات محفوظة بالخادم فقط)</span></div>' +
           '<div class="kpi"><span class="kpi-label">إجمالي تقييمات الأعداد</span><strong class="kpi-val">' + nl.totalRatings + '</strong><span class="kpi-sub">عبر ' + nl.issues.length + ' عدد/أعداد</span></div>' +
           '<div class="kpi"><span class="kpi-label">قراءات المقالات المسجّلة</span><strong class="kpi-val">' + c.articlesReadTotal + '</strong><span class="kpi-sub">نشاط الفعاليات الجماعية: ' + c.eventsPlayedTotal + '</span></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-head"><div><h2>تقييمات كل عدد من النشرة البريدية</h2><p class="card-sub">التقييمات الثلاثية + الملاحظات النوعية المرسلة من القرّاء.</p></div>' +
-          '<a href="/api/newsletter/preview" class="btn btn-primary">فتح معاينة النشرة وتعديل الـ GIFs</a></div>' +
+          '<div class="card-head"><div><h2>تقييمات كل عدد من النشرة البريدية</h2><p class="card-sub">التقييمات الثلاثية + الملاحظات النصية المرسلة من القرّاء. تُرسل النشرة مباشرة من الخادم دون تصدير أو كشف إيميلات المشتركين.</p></div>' +
+          '<a href="/api/newsletter/preview" class="btn btn-primary">معاينة النشرة وإضافة الـ GIFs والإرسال ←</a></div>' +
           issuesHtml +
-        '</div>' +
-        '<div class="card">' +
-          '<div class="card-head"><div><h2>قائمة المشتركين المفعّلين (' + nl.subscribersCount + ')</h2><p class="card-sub">أشخاص وافقوا صراحةً على استلام النشرة الدورية عبر بريد Google/LinkedIn.</p></div>' +
-          '<a href="/api/owner/export/subscribers.csv" class="btn btn-secondary">تصدير قائمة المشتركين CSV</a></div>' +
-          '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>البريد الإلكتروني</th><th>المنصة</th><th>تاريخ الاشتراك</th></tr></thead><tbody>' + subsRows + '</tbody></table></div>' +
         '</div>';
 
-      /* --- تبويب سجل اللاعبين --- */
+      /* --- تبويب سجل اللاعبين (بدون عرض الإيميلات حمايةً للخصوصية) --- */
       var playersRows = d.playersTable.length > 0
         ? d.playersTable.map(function(p){
             return '<tr>' +
+              '<td class="mono">' + esc(p.participantCode) + '</td>' +
               '<td><strong>' + esc(p.name) + '</strong></td>' +
-              '<td class="mono">' + esc(p.email) + '</td>' +
               '<td>' + esc(p.provider) + '</td>' +
               '<td class="num">' + p.topicsCompleted + ' / 10</td>' +
               '<td class="num">' + p.attempts + '</td>' +
@@ -853,9 +829,9 @@ export function buildOwnerDashboardHtml({ user }) {
           '<div class="kpi"><span class="kpi-label">أكملوا جميع المحاور (10/10)</span><strong class="kpi-val">' + c.fullCompletionPlayers + '</strong></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-head"><div><h2>جميع الحسابات المسجّلة وأداؤهم</h2><p class="card-sub">مرتّبة من الأحدث تسجيلاً.</p></div></div>' +
+          '<div class="card-head"><div><h2>أداء الحسابات المسجّلة</h2><p class="card-sub">مرتّبة من الأحدث تسجيلاً — تم إخفاء البريد الإلكتروني التزاماً بخصوصية المستخدمين.</p></div></div>' +
           '<div class="table-wrap"><table><thead><tr>' +
-            '<th>الاسم</th><th>البريد الإلكتروني</th><th>المزوّد</th><th class="num">المحاور</th><th class="num">المحاولات</th><th class="num">متوسط الدقة</th><th class="num">متوسط الزمن</th><th>النشرة</th><th>تاريخ التسجيل</th>' +
+            '<th class="num">المعرّف</th><th>الاسم</th><th>المزوّد</th><th class="num">المحاور</th><th class="num">المحاولات</th><th class="num">متوسط الدقة</th><th class="num">متوسط الزمن</th><th>النشرة</th><th>تاريخ التسجيل</th>' +
           '</tr></thead><tbody>' + playersRows + '</tbody></table></div>' +
         '</div>';
 
