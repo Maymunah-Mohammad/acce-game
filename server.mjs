@@ -208,10 +208,21 @@ db.exec(`
     note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  CREATE TABLE IF NOT EXISTS newsletter_section_gifs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_key TEXT NOT NULL,
+    article_slug TEXT NOT NULL,
+    section_index INTEGER NOT NULL,
+    gif_url TEXT NOT NULL,
+    gif_alt TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (owner_key, article_slug, section_index)
+  );
   CREATE INDEX IF NOT EXISTS idx_scores_player ON scores (name, topic);
   CREATE INDEX IF NOT EXISTS idx_scores_user ON scores (user_id, topic_id);
   CREATE INDEX IF NOT EXISTS idx_users_newsletter ON users (newsletter_opt_in);
   CREATE INDEX IF NOT EXISTS idx_newsletter_ratings_issue ON newsletter_ratings (issue_key, rating);
+  CREATE INDEX IF NOT EXISTS idx_newsletter_gifs_owner ON newsletter_section_gifs (owner_key, article_slug);
 `);
 
 /* إزالة الأسماء التجريبية الوهمية السابقة والاحتفاظ بنتائج اللاعبين الحقيقيين فقط */
@@ -650,12 +661,35 @@ function getNewsletterCategoryStyle(category) {
   return { bg: '#FFF4EB', color: '#9A3412', border: '#FED7AA' };
 }
 
+function loadSavedSectionGifs(ownerKey = 'global') {
+  const map = {};
+  try {
+    const rows = db
+      .prepare(
+        `SELECT article_slug, section_index, gif_url, gif_alt
+         FROM newsletter_section_gifs
+         WHERE owner_key = ?`
+      )
+      .all(ownerKey);
+    for (const r of rows) {
+      map[`${r.article_slug}::${r.section_index}`] = {
+        gifUrl: r.gif_url || '',
+        gifAlt: r.gif_alt || '',
+      };
+    }
+  } catch {
+    /* تجاهل */
+  }
+  return map;
+}
+
 function buildNewsletterDigestHtml({
   recipientName = 'صديق الوصولية',
   articles = [],
   baseOrigin = 'https://accessibility-game.up.railway.app',
   unsubscribeUrl = '',
   isPreview = false,
+  savedGifs = {},
 } = {}) {
   const firstName = escapeHtmlAttr(
     String(recipientName || 'صديق الوصولية').trim().split(/\s+/)[0] || 'صديق الوصولية'
@@ -666,12 +700,12 @@ function buildNewsletterDigestHtml({
   }).format(new Date());
 
   const digestArticles = (Array.isArray(articles) ? articles : []).slice(0, 4);
-  const studioSectionsMeta = [];
 
   const cardsHtml = digestArticles
-    .map((art, artIdx) => {
+    .map((art) => {
       const tagStyle = getNewsletterCategoryStyle(art.category);
-      const articleUrl = `${baseOrigin}/#blog/${encodeURIComponent(art.slug || '')}`;
+      const articleSlug = String(art.slug || '');
+      const articleUrl = `${baseOrigin}/#blog/${encodeURIComponent(articleSlug)}`;
       const validSources = Array.isArray(art.sources)
         ? art.sources.filter((s) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url))
         : [];
@@ -679,21 +713,47 @@ function buildNewsletterDigestHtml({
       const sections = Array.isArray(art.sections) ? art.sections : [];
       const sectionsHtml = sections
         .map((sec, secIdx) => {
-          const secKey = `art-${artIdx}-sec-${secIdx}`;
-          studioSectionsMeta.push({
-            key: secKey,
-            articleTitle: art.title || '',
-            sectionHeading: sec.heading || `القسم ${secIdx + 1}`,
-            defaultGifUrl: sec.gifUrl || '',
-            defaultGifAlt: sec.gifAlt || '',
-          });
+          const savedEntry = savedGifs[`${articleSlug}::${secIdx}`] || null;
+          const activeGifUrl =
+            (savedEntry && savedEntry.gifUrl) || sec.gifUrl || '';
+          const activeGifAlt =
+            (savedEntry && savedEntry.gifAlt) || sec.gifAlt || sec.heading || 'GIF رياكشن توضيحي';
+          const hasGif = /^https?:\/\//i.test(activeGifUrl);
+          const secKey = `${articleSlug}::${secIdx}`;
 
-          const gifSlot =
-            sec.gifUrl && /^https?:\/\//i.test(sec.gifUrl)
-              ? `<div data-gif-slot="${secKey}" style="margin:12px 0 14px;text-align:center;">
-                   <img src="${escapeHtmlAttr(sec.gifUrl)}" alt="${escapeHtmlAttr(sec.gifAlt || sec.heading || 'GIF رياكشن توضيحي')}" style="max-width:420px;width:100%;height:auto;border-radius:14px;border:1px solid #E9E2F8;display:block;margin:0 auto;">
-                 </div>`
-              : `<div data-gif-slot="${secKey}" style="display:none;margin:12px 0 14px;text-align:center;"></div>`;
+          const gifSlot = hasGif
+            ? `<div data-gif-slot="${escapeHtmlAttr(secKey)}" style="margin:12px 0 14px;text-align:center;">
+                 <img src="${escapeHtmlAttr(activeGifUrl)}" alt="${escapeHtmlAttr(activeGifAlt)}" style="max-width:420px;width:100%;height:auto;border-radius:14px;border:1px solid #E9E2F8;display:block;margin:0 auto;">
+               </div>`
+            : `<div data-gif-slot="${escapeHtmlAttr(secKey)}" style="display:none;margin:12px 0 14px;text-align:center;"></div>`;
+
+          const inlineEditorHtml = isPreview
+            ? `<div data-studio-only="1" data-inline-editor="${escapeHtmlAttr(secKey)}" data-article-slug="${escapeHtmlAttr(articleSlug)}" data-section-index="${secIdx}" data-section-heading="${escapeHtmlAttr(sec.heading || '')}" style="margin:8px 0 12px;">
+                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                   <button type="button" data-open-picker style="padding:6px 12px;border-radius:9px;border:1px dashed #A78BFA;background:#FAF6FF;color:#5B21B6;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;">
+                     ${hasGif ? 'تغيير GIF هذا القسم' : '+ إضافة GIF رياكشن لهذا القسم'}
+                   </button>
+                   <button type="button" data-clear-gif style="display:${hasGif ? 'inline-block' : 'none'};padding:6px 11px;border-radius:9px;border:1px solid #FBCFE8;background:#FDF2F8;color:#BE185D;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
+                     حذف الـ GIF
+                   </button>
+                   <span data-save-badge style="font-size:12px;font-weight:700;color:#0E8A9E;display:none;"></span>
+                 </div>
+                 <div data-picker-drawer style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:#FAF8FF;border:1.5px solid #DDD6FE;">
+                   <div data-quick-chips style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+                   <div style="display:flex;gap:8px;margin-bottom:8px;">
+                     <input type="search" data-search-input placeholder="ابحثي بالإنجليزية في GIPHY (مثل: wow, applause, coding, thinking)..." style="flex:1;padding:8px 11px;border-radius:9px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:13px;">
+                     <button type="button" data-search-btn style="padding:8px 15px;border-radius:9px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">بحث</button>
+                   </div>
+                   <p data-picker-status style="margin:0 0 8px;font-size:12.5px;color:#52476B;display:none;"></p>
+                   <div data-gif-grid style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:10px;"></div>
+                   <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #EAE4F7;">
+                     <input type="url" data-gif-input value="${escapeHtmlAttr(activeGifUrl)}" placeholder="أو الصقي رابط GIF مباشر (https://...gif)" style="flex:2;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:12px;direction:ltr;">
+                     <input type="text" data-alt-input value="${escapeHtmlAttr(hasGif ? activeGifAlt : '')}" placeholder="وصف بديل (Alt للوصولية)" style="flex:1;min-width:140px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:12px;">
+                     <button type="button" data-apply-manual style="padding:7px 12px;border-radius:8px;border:none;background:#0E8A9E;color:#FFFFFF;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">حفظ الرابط</button>
+                   </div>
+                 </div>
+               </div>`
+            : '';
 
           const paragraphs = Array.isArray(sec.paragraphs) ? sec.paragraphs : [];
           const paragraphsHtml = paragraphs
@@ -726,6 +786,7 @@ function buildNewsletterDigestHtml({
                 ${escapeHtmlAttr(sec.heading || '')}
               </h3>
               ${gifSlot}
+              ${inlineEditorHtml}
               ${paragraphsHtml}
               ${pointsHtml}
             </div>`;
@@ -764,7 +825,7 @@ function buildNewsletterDigestHtml({
               ${
                 art.calloutText
                   ? `<div style="margin:0 0 12px;padding:13px 15px;background-color:#FEFCE8;border-right:4px solid #6D28D9;border-radius:10px;">
-                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#3B1764;">📌 ${escapeHtmlAttr(art.calloutTitle || 'الخلاصة المباشرة')}</strong>
+                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#3B1764;">${escapeHtmlAttr(art.calloutTitle || 'الخلاصة المباشرة')}</strong>
                        <span style="font-size:14.5px;line-height:1.7;color:#2D2446;">${escapeHtmlAttr(art.calloutText)}</span>
                      </div>`
                   : `<p style="margin:0 0 12px;font-size:15px;line-height:1.75;color:#32294A;">${escapeHtmlAttr(art.excerpt || '')}</p>`
@@ -775,7 +836,7 @@ function buildNewsletterDigestHtml({
               ${
                 art.takeawayText
                   ? `<div style="margin:14px 0 0;padding:12px 15px;background-color:#FAF6FF;border:1px solid #DDD6FE;border-radius:12px;">
-                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#5B21B6;">✨ ${escapeHtmlAttr(art.takeawayTitle || 'الخلاصة العملية')}</strong>
+                       <strong style="display:block;margin-bottom:4px;font-size:13.5px;color:#5B21B6;">${escapeHtmlAttr(art.takeawayTitle || 'الخلاصة العملية')}</strong>
                        <span style="font-size:14px;line-height:1.7;color:#32294A;">${escapeHtmlAttr(art.takeawayText)}</span>
                      </div>`
                   : ''
@@ -796,45 +857,33 @@ function buildNewsletterDigestHtml({
     })
     .join('');
 
-  const studioScriptJson = JSON.stringify(studioSectionsMeta).replace(/</g, '\\u003c');
   const previewStudio = isPreview
-    ? `<aside id="newsletter-preview-studio" style="max-width:640px;margin:0 auto 20px;padding:18px 20px;background-color:#FFFFFF;border:2px solid #C4B5FD;border-radius:16px;font-size:14px;color:#1F1638;text-align:right;direction:rtl;box-shadow:0 8px 24px rgba(109,40,217,0.08);">
-         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+    ? `<aside id="newsletter-preview-studio" data-studio-only="1" style="max-width:640px;margin:0 auto 18px;padding:14px 18px;background-color:#FFFFFF;border:2px solid #C4B5FD;border-radius:16px;font-size:13.5px;color:#1F1638;text-align:right;direction:rtl;box-shadow:0 8px 24px rgba(109,40,217,0.08);">
+         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
            <div>
-             <strong style="font-size:16px;color:#5B21B6;">معاينة وتخصيص النشرة البريدية قبل الإرسال</strong>
-             <p style="margin:4px 0 0;font-size:13px;color:#52476B;">الإرسال التلقائي متوقّف تماماً — ابحثي عن GIF رياكشن لكل قسم عبر خدمة GIPHY (بتصنيف آمن G) ثم انسخي الرسالة الجاهزة.</p>
+             <strong style="font-size:15px;color:#5B21B6;">معاينة النشرة الدورية (الحفظ التلقائي للـ GIFs مفعّل)</strong>
+             <p style="margin:3px 0 0;font-size:12.5px;color:#52476B;">أضيفي الـ GIF مباشرة من داخل كل قسم في المقالات أدناه — يُحفظ تلقائياً في قاعدة البيانات ويبقى محفوظاً عند تحديث الصفحة.</p>
            </div>
            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-             <button type="button" id="studio-toggle-btn" style="padding:10px 15px;border-radius:10px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-weight:700;cursor:pointer;font-family:inherit;">
-               اختيار GIFs رياكشن للأقسام (GIPHY)
+             <button type="button" id="studio-mode-btn" style="padding:9px 13px;border-radius:10px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
+               إخفاء أزرار التعديل للمعاينة
              </button>
-             <button type="button" id="studio-copy-html-btn" style="padding:10px 15px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;cursor:pointer;font-family:inherit;">
+             <button type="button" id="studio-copy-html-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
                نسخ كود الرسالة الجاهز (HTML)
              </button>
-             <a href="${baseOrigin}/#blog" style="padding:10px 15px;border-radius:10px;border:1px solid #E2DDF0;background:#FFFFFF;color:#3A3154;font-weight:700;text-decoration:none;">
+             <a href="${baseOrigin}/#blog" style="padding:9px 13px;border-radius:10px;border:1px solid #E2DDF0;background:#FFFFFF;color:#3A3154;font-weight:700;font-size:13px;text-decoration:none;">
                العودة للموقع ←
              </a>
            </div>
          </div>
-         <p id="studio-copy-status" role="status" style="margin:0;font-size:13px;font-weight:700;color:#0E8A9E;display:none;"></p>
-         <div id="studio-editor-panel" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid #EAE4F7;">
-           <div id="studio-giphy-notice" style="display:none;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#FFF4EB;border:1px solid #FDBA74;color:#7C2D12;font-size:13px;line-height:1.7;">
-             <strong>لتفعيل البحث المباشر داخل مكتبة GIPHY:</strong> أضيفي متغير البيئة <code>GIPHY_API_KEY</code> المجاني من
-             <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener noreferrer" style="color:#6D28D9;font-weight:700;">GIPHY Developers</a>
-             في إعدادات Railway (وحتى إضافته يمكنكِ لصق أي رابط GIF مباشر في الحقل أدناه).
-           </div>
-           <div id="studio-sections-list"></div>
-         </div>
+         <p id="studio-copy-status" role="status" style="margin:8px 0 0;font-size:13px;font-weight:700;color:#0E8A9E;display:none;"></p>
        </aside>
-       <script>
+       <script data-studio-only="1">
          (function(){
-           var meta = ${studioScriptJson};
-           var toggleBtn = document.getElementById('studio-toggle-btn');
-           var panel = document.getElementById('studio-editor-panel');
-           var noticeEl = document.getElementById('studio-giphy-notice');
-           var listEl = document.getElementById('studio-sections-list');
            var copyBtn = document.getElementById('studio-copy-html-btn');
+           var modeBtn = document.getElementById('studio-mode-btn');
            var copyStatus = document.getElementById('studio-copy-status');
+           var hideEditors = false;
            var quickTopics = [
              { label: 'مندهش', query: 'mind blown' },
              { label: 'تصفيق', query: 'applause' },
@@ -845,11 +894,55 @@ function buildNewsletterDigestHtml({
              { label: 'موافق بقوة', query: 'yes nod' }
            ];
 
-           if (toggleBtn && panel) {
-             toggleBtn.addEventListener('click', function(){
-               var open = panel.style.display !== 'none';
-               panel.style.display = open ? 'none' : 'block';
+           if (modeBtn) {
+             modeBtn.addEventListener('click', function(){
+               hideEditors = !hideEditors;
+               document.querySelectorAll('[data-inline-editor]').forEach(function(el){
+                 el.style.display = hideEditors ? 'none' : 'block';
+               });
+               modeBtn.textContent = hideEditors ? 'إظهار أزرار إضافة الـ GIFs' : 'إخفاء أزرار التعديل للمعاينة';
              });
+           }
+
+           async function persistGif(articleSlug, sectionIndex, gifUrl, gifAlt, badgeEl) {
+             if (badgeEl) {
+               badgeEl.textContent = 'جارٍ الحفظ...';
+               badgeEl.style.color = '#6D28D9';
+               badgeEl.style.display = 'inline';
+             }
+             try {
+               var res = await fetch('/api/newsletter/save-gif', {
+                 method: 'POST',
+                 headers: { 'Content-Type': 'application/json' },
+                 body: JSON.stringify({
+                   articleSlug: articleSlug,
+                   sectionIndex: sectionIndex,
+                   gifUrl: gifUrl,
+                   gifAlt: gifAlt
+                 })
+               });
+               var out = await res.json().catch(function(){ return {}; });
+               if (res.ok && out.ok) {
+                 if (badgeEl) {
+                   badgeEl.textContent = gifUrl ? 'تم الحفظ ✓' : 'تم الحذف والحفظ ✓';
+                   badgeEl.style.color = '#0E8A9E';
+                   badgeEl.style.display = 'inline';
+                 }
+                 return true;
+               }
+               if (badgeEl) {
+                 badgeEl.textContent = out.error || 'تعذّر الحفظ — تحقّقي من الاتصال.';
+                 badgeEl.style.color = '#BE185D';
+                 badgeEl.style.display = 'inline';
+               }
+             } catch (e) {
+               if (badgeEl) {
+                 badgeEl.textContent = 'تعذّر الاتصال بالخادم للحفظ.';
+                 badgeEl.style.color = '#BE185D';
+                 badgeEl.style.display = 'inline';
+               }
+             }
+             return false;
            }
 
            async function searchGifs(query, gridEl, statusEl, onSelect) {
@@ -860,15 +953,14 @@ function buildNewsletterDigestHtml({
                var res = await fetch('/api/newsletter/gifs?q=' + encodeURIComponent(query || '') + '&limit=12');
                var data = await res.json();
                if (!data.configured) {
-                 if (noticeEl) noticeEl.style.display = 'block';
-                 statusEl.textContent = 'مفتاح GIPHY_API_KEY غير مضاف بعد في Railway — يمكنكِ إضافته لتظهر نتائج البحث هنا مباشرة، أو لصق رابط GIF يدوياً أدناه.';
+                 statusEl.textContent = 'مفتاح GIPHY_API_KEY غير مضبوط بعد في Railway.';
                  return;
                }
                if (!Array.isArray(data.items) || data.items.length === 0) {
-                 statusEl.textContent = 'لم يتم العثور على GIFs مطابقة — جرّبي كلمة بحث إنجليزية أخرى (مثل wow أو applause).';
+                 statusEl.textContent = 'لم يتم العثور على GIFs مطابقة — جرّبي كلمة بحث إنجليزية أخرى.';
                  return;
                }
-               statusEl.textContent = 'اضغطي على أي GIF لإدراجه مباشرة داخل هذا القسم:';
+               statusEl.textContent = 'اضغطي على أي GIF لإدراجه وحفظه تلقائياً داخل هذا القسم:';
                data.items.forEach(function(gif){
                  var btn = document.createElement('button');
                  btn.type = 'button';
@@ -890,127 +982,113 @@ function buildNewsletterDigestHtml({
              }
            }
 
-           if (listEl) {
-             meta.forEach(function(item){
-               var row = document.createElement('div');
-               row.style.cssText = 'margin:0 0 14px;padding:14px;border-radius:14px;background:#FAF8FF;border:1px solid #E9E2F8;';
-               row.innerHTML =
-                 '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
-                   '<div>' +
-                     '<div style="font-size:12px;color:#6D28D9;font-weight:700;">' + item.articleTitle + '</div>' +
-                     '<div style="font-size:14px;font-weight:700;color:#1F1638;">القسم: ' + item.sectionHeading + '</div>' +
-                   '</div>' +
-                   '<div style="display:flex;gap:6px;">' +
-                     '<button type="button" data-open-picker style="padding:7px 12px;border-radius:9px;border:1px solid #C4B5FD;background:#FFFFFF;color:#5B21B6;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;">بحث عن GIF رياكشن</button>' +
-                     '<button type="button" data-clear-gif style="display:none;padding:7px 12px;border-radius:9px;border:1px solid #FBCFE8;background:#FDF2F8;color:#BE185D;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;">إزالة الـ GIF</button>' +
-                   '</div>' +
-                 '</div>' +
-                 '<div data-picker-drawer style="display:none;margin:10px 0;padding:12px;border-radius:12px;background:#FFFFFF;border:1px solid #DDD6FE;">' +
-                   '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
-                     quickTopics.map(function(t){
-                       return '<button type="button" data-q="' + t.query + '" style="padding:5px 10px;border-radius:999px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">' + t.label + '</button>';
-                     }).join('') +
-                   '</div>' +
-                   '<div style="display:flex;gap:8px;margin-bottom:8px;">' +
-                     '<input type="search" data-search-input placeholder="ابحثي بالإنجليزية (مثل: wow, celebrate, coding, thinking)..." style="flex:1;padding:8px 12px;border-radius:9px;border:1px solid #D4CBEB;font-family:inherit;font-size:13px;">' +
-                     '<button type="button" data-search-btn style="padding:8px 16px;border-radius:9px;border:none;background:#6D28D9;color:#FFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">بحث</button>' +
-                   '</div>' +
-                   '<p data-picker-status style="margin:0 0 8px;font-size:12.5px;color:#52476B;display:none;"></p>' +
-                   '<div data-gif-grid style="display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;"></div>' +
-                 '</div>' +
-                 '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                   '<input type="url" data-gif-input placeholder="أو الصقي رابط GIF مباشر (https://...gif)" style="flex:2;min-width:200px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;font-family:inherit;font-size:12.5px;direction:ltr;">' +
-                   '<input type="text" data-alt-input placeholder="وصف بديل للصورة (Alt للوصولية)" style="flex:1;min-width:160px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;font-family:inherit;font-size:12.5px;">' +
-                 '</div>';
+           document.querySelectorAll('[data-inline-editor]').forEach(function(editor){
+             var secKey = editor.getAttribute('data-inline-editor');
+             var articleSlug = editor.getAttribute('data-article-slug');
+             var sectionIndex = Number(editor.getAttribute('data-section-index'));
+             var sectionHeading = editor.getAttribute('data-section-heading') || '';
+             var openBtn = editor.querySelector('[data-open-picker]');
+             var clearBtn = editor.querySelector('[data-clear-gif]');
+             var badgeEl = editor.querySelector('[data-save-badge]');
+             var drawer = editor.querySelector('[data-picker-drawer]');
+             var chipsWrap = editor.querySelector('[data-quick-chips]');
+             var searchInput = editor.querySelector('[data-search-input]');
+             var searchBtn = editor.querySelector('[data-search-btn]');
+             var pickerStatus = editor.querySelector('[data-picker-status]');
+             var gifGrid = editor.querySelector('[data-gif-grid]');
+             var gifInput = editor.querySelector('[data-gif-input]');
+             var altInput = editor.querySelector('[data-alt-input]');
+             var applyManualBtn = editor.querySelector('[data-apply-manual]');
 
-               var openPickerBtn = row.querySelector('[data-open-picker]');
-               var clearBtn = row.querySelector('[data-clear-gif]');
-               var drawer = row.querySelector('[data-picker-drawer]');
-               var searchInput = row.querySelector('[data-search-input]');
-               var searchBtn = row.querySelector('[data-search-btn]');
-               var pickerStatus = row.querySelector('[data-picker-status]');
-               var gifGrid = row.querySelector('[data-gif-grid]');
-               var gifInput = row.querySelector('[data-gif-input]');
-               var altInput = row.querySelector('[data-alt-input]');
-
-               function syncSlot(){
-                 var gSlot = document.querySelector('[data-gif-slot="' + item.key + '"]');
-                 var gUrl = gifInput.value.trim();
-                 var hasGif = /^https?:\\/\\//i.test(gUrl);
-                 clearBtn.style.display = hasGif ? 'inline-block' : 'none';
-                 if (gSlot) {
-                   if (hasGif) {
-                     gSlot.innerHTML = '';
-                     var img = document.createElement('img');
-                     img.src = gUrl;
-                     img.alt = altInput.value.trim() || item.sectionHeading;
-                     img.style.cssText = 'max-width:420px;width:100%;height:auto;border-radius:14px;border:1px solid #E9E2F8;display:block;margin:0 auto;';
-                     gSlot.appendChild(img);
-                     gSlot.style.display = 'block';
-                   } else {
-                     gSlot.innerHTML = '';
-                     gSlot.style.display = 'none';
-                   }
-                 }
-               }
-
-               function selectGif(gif){
-                 gifInput.value = gif.emailUrl || gif.previewUrl;
-                 if (!altInput.value.trim()) {
-                   altInput.value = gif.title || ('رياكشن GIF لقسم ' + item.sectionHeading);
-                 }
-                 syncSlot();
-                 drawer.style.display = 'none';
-               }
-
-               openPickerBtn.addEventListener('click', function(){
-                 var isOpen = drawer.style.display !== 'none';
-                 drawer.style.display = isOpen ? 'none' : 'block';
-                 if (!isOpen && gifGrid.children.length === 0) {
-                   searchGifs(searchInput.value.trim() || 'mind blown', gifGrid, pickerStatus, selectGif);
-                 }
-               });
-
-               clearBtn.addEventListener('click', function(){
-                 gifInput.value = '';
-                 syncSlot();
-               });
-
-               row.querySelectorAll('[data-q]').forEach(function(chip){
+             if (chipsWrap) {
+               quickTopics.forEach(function(t){
+                 var chip = document.createElement('button');
+                 chip.type = 'button';
+                 chip.textContent = t.label;
+                 chip.style.cssText = 'padding:5px 10px;border-radius:999px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;';
                  chip.addEventListener('click', function(){
-                   var q = chip.getAttribute('data-q');
-                   searchInput.value = q;
-                   searchGifs(q, gifGrid, pickerStatus, selectGif);
+                   searchInput.value = t.query;
+                   searchGifs(t.query, gifGrid, pickerStatus, selectGif);
                  });
+                 chipsWrap.appendChild(chip);
                });
+             }
 
-               searchBtn.addEventListener('click', function(){
-                 searchGifs(searchInput.value.trim(), gifGrid, pickerStatus, selectGif);
-               });
-               searchInput.addEventListener('keydown', function(e){
-                 if (e.key === 'Enter') {
-                   e.preventDefault();
-                   searchGifs(searchInput.value.trim(), gifGrid, pickerStatus, selectGif);
+             function paintGif(url, altText) {
+               var gSlot = document.querySelector('[data-gif-slot="' + secKey + '"]');
+               var valid = /^https?:\\/\\//i.test(url);
+               clearBtn.style.display = valid ? 'inline-block' : 'none';
+               openBtn.textContent = valid ? 'تغيير GIF هذا القسم' : '+ إضافة GIF رياكشن لهذا القسم';
+               if (gSlot) {
+                 if (valid) {
+                   gSlot.innerHTML = '';
+                   var img = document.createElement('img');
+                   img.src = url;
+                   img.alt = altText || sectionHeading || 'GIF رياكشن';
+                   img.style.cssText = 'max-width:420px;width:100%;height:auto;border-radius:14px;border:1px solid #E9E2F8;display:block;margin:0 auto;';
+                   gSlot.appendChild(img);
+                   gSlot.style.display = 'block';
+                 } else {
+                   gSlot.innerHTML = '';
+                   gSlot.style.display = 'none';
                  }
-               });
+               }
+             }
 
-               gifInput.addEventListener('input', syncSlot);
-               altInput.addEventListener('input', syncSlot);
-               listEl.appendChild(row);
+             async function selectGif(gif) {
+               var url = gif.emailUrl || gif.previewUrl;
+               var altText = (altInput.value || '').trim() || gif.title || ('GIF لقسم ' + sectionHeading);
+               gifInput.value = url;
+               altInput.value = altText;
+               paintGif(url, altText);
+               drawer.style.display = 'none';
+               await persistGif(articleSlug, sectionIndex, url, altText, badgeEl);
+             }
+
+             openBtn.addEventListener('click', function(){
+               var isOpen = drawer.style.display !== 'none';
+               drawer.style.display = isOpen ? 'none' : 'block';
+               if (!isOpen && gifGrid.children.length === 0) {
+                 searchGifs(searchInput.value.trim() || 'mind blown', gifGrid, pickerStatus, selectGif);
+               }
              });
-           }
+
+             clearBtn.addEventListener('click', async function(){
+               gifInput.value = '';
+               altInput.value = '';
+               paintGif('', '');
+               await persistGif(articleSlug, sectionIndex, '', '', badgeEl);
+             });
+
+             applyManualBtn.addEventListener('click', async function(){
+               var url = gifInput.value.trim();
+               var altText = altInput.value.trim() || sectionHeading;
+               paintGif(url, altText);
+               drawer.style.display = 'none';
+               await persistGif(articleSlug, sectionIndex, url, altText, badgeEl);
+             });
+
+             searchBtn.addEventListener('click', function(){
+               searchGifs(searchInput.value.trim(), gifGrid, pickerStatus, selectGif);
+             });
+             searchInput.addEventListener('keydown', function(e){
+               if (e.key === 'Enter') {
+                 e.preventDefault();
+                 searchGifs(searchInput.value.trim(), gifGrid, pickerStatus, selectGif);
+               }
+             });
+           });
 
            if (copyBtn) {
              copyBtn.addEventListener('click', async function(){
                var clone = document.documentElement.cloneNode(true);
-               var studio = clone.querySelector('#newsletter-preview-studio');
-               if (studio) studio.remove();
+               clone.querySelectorAll('[data-studio-only]').forEach(function(el){ el.remove(); });
                clone.querySelectorAll('script').forEach(function(s){ s.remove(); });
                var cleanHtml = '<!DOCTYPE html>\\n' + clone.outerHTML;
                try {
                  await navigator.clipboard.writeText(cleanHtml);
                  if (copyStatus) {
-                   copyStatus.textContent = 'تم نسخ كود الرسالة النظيف بالكامل (مع الـ GIFs المختارة وبدون لوحة المعاينة)!';
+                   copyStatus.textContent = 'تم نسخ كود الرسالة النظيف بالكامل (مع الـ GIFs المحفوظة وبدون أي أزرار تعديل)!';
                    copyStatus.style.display = 'block';
                  }
                } catch (e) {
@@ -2169,8 +2247,49 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
+    if (pathname === '/api/newsletter/save-gif' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      const ownerKey = sessionUser ? `user:${sessionUser.id}` : 'global';
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'طلب غير صالح.' });
+      }
+      const articleSlug = typeof body.articleSlug === 'string' ? body.articleSlug.trim().slice(0, 120) : '';
+      const sectionIndex = Number(body.sectionIndex);
+      const gifUrl = typeof body.gifUrl === 'string' ? body.gifUrl.trim().slice(0, 600) : '';
+      const gifAlt = typeof body.gifAlt === 'string' ? body.gifAlt.trim().slice(0, 240) : '';
+
+      if (!articleSlug || !Number.isInteger(sectionIndex) || sectionIndex < 0 || sectionIndex > 20) {
+        return sendJson(res, 400, { error: 'معرّف المقال أو القسم غير صالح.' });
+      }
+
+      if (!gifUrl) {
+        db.prepare(
+          'DELETE FROM newsletter_section_gifs WHERE owner_key = ? AND article_slug = ? AND section_index = ?'
+        ).run(ownerKey, articleSlug, sectionIndex);
+        return sendJson(res, 200, { ok: true, deleted: true });
+      }
+
+      if (!/^https?:\/\//i.test(gifUrl)) {
+        return sendJson(res, 400, { error: 'يجب أن يبدأ رابط الـ GIF بـ https:// أو http://' });
+      }
+
+      db.prepare(
+        `INSERT INTO newsletter_section_gifs (owner_key, article_slug, section_index, gif_url, gif_alt, updated_at)
+         VALUES (?, ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(owner_key, article_slug, section_index)
+         DO UPDATE SET gif_url = excluded.gif_url, gif_alt = excluded.gif_alt, updated_at = datetime('now')`
+      ).run(ownerKey, articleSlug, sectionIndex, gifUrl, gifAlt);
+
+      return sendJson(res, 200, { ok: true, gifUrl, gifAlt });
+    }
+
     if (pathname === '/api/newsletter/preview' && (req.method === 'GET' || req.method === 'HEAD')) {
       const sessionUser = getSessionUser(req);
+      const ownerKey = sessionUser ? `user:${sessionUser.id}` : 'global';
+      const savedGifs = loadSavedSectionGifs(ownerKey);
       const articles = loadBlogArticles();
       const showBanner = reqUrl.searchParams.get('raw') !== '1';
       const html = buildNewsletterDigestHtml({
@@ -2179,6 +2298,7 @@ const server = http.createServer(async (req, res) => {
         baseOrigin: origin || 'https://accessibility-game.up.railway.app',
         unsubscribeUrl: `${origin || 'https://accessibility-game.up.railway.app'}/#profile`,
         isPreview: showBanner,
+        savedGifs,
       });
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
