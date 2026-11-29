@@ -1445,12 +1445,16 @@ function buildNewsletterDigestHtml({
   const rateBaseUrl = `${baseOrigin}/api/newsletter/rate?issue=${encodeURIComponent(issueKey)}&rating=`;
   const saudiBannerUrl = `${baseOrigin}/assets/saudi-banner.png`;
 
+  const previewFaviconTags = isPreview
+    ? `\n  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1">\n  <link rel="icon" type="image/png" href="/assets/favicon.png?v=1">\n  <link rel="apple-touch-icon" href="/assets/favicon.png?v=1">`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtmlAttr(fullSubject)}</title>
+  <title>${escapeHtmlAttr(fullSubject)}</title>${previewFaviconTags}
 </head>
 <body style="margin:0;padding:24px 12px;background-color:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;color:#1F1638;direction:rtl;text-align:right;">
   ${previewStudio}
@@ -2606,6 +2610,8 @@ const server = http.createServer(async (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>إلغاء الاشتراك — تحدّي الوصولية</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1">
+  <link rel="icon" type="image/png" href="/assets/favicon.png?v=1">
 </head>
 <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#1F1638;">
   <main style="max-width:480px;width:100%;background:#FFFFFF;border:1px solid #E9E2F8;border-radius:20px;padding:32px 26px;text-align:center;box-shadow:0 12px 30px rgba(109,40,217,0.08);">
@@ -2731,6 +2737,8 @@ const server = http.createServer(async (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>شكراً لتقييمك — تحدّي الوصولية</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1">
+  <link rel="icon" type="image/png" href="/assets/favicon.png?v=1">
 </head>
 <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#FAF8FF;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#1F1638;">
   <main style="max-width:520px;width:100%;background:#FFFFFF;border:1.5px solid #DDD6FE;border-radius:20px;padding:30px 26px;text-align:right;box-shadow:0 12px 30px rgba(109,40,217,0.08);">
