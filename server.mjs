@@ -1013,15 +1013,13 @@ function buildNewsletterDigestHtml({
                   : ''
               }
 
-              <div style="margin-top:16px;padding-top:12px;border-top:1px solid #F1ECFA;">
-                <span style="display:block;margin-bottom:8px;font-size:12.5px;color:#5B5273;">
-                  تريد قراءة التفاصيل الكاملة؟
-                </span>
-                <a href="${escapeHtmlAttr(articleUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-left:8px;margin-top:6px;padding:9px 16px;border-radius:10px;background-color:#6D28D9;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;">
-                  قراءة المقال كاملاً بالموقع ←
-                </a>
-                ${sourceLinksHtml}
-              </div>
+              ${
+                sourceLinksHtml
+                  ? `<div style="margin-top:16px;padding-top:12px;border-top:1px solid #F1ECFA;">
+                       ${sourceLinksHtml}
+                     </div>`
+                  : ''
+              }
             </td>
           </tr>
         </table>`;
@@ -1469,7 +1467,7 @@ function buildNewsletterDigestHtml({
           ${escapeHtmlAttr(cleanCustomTitle || baseSubject)}
         </h1>
         <p style="margin:0;font-size:15px;line-height:1.7;color:#F5F0FF;">
-          أهلاً ${firstName}! جمعنا لك أهم أخبار الوصولية الرقمية بلغة بسيطة وسريعة لتقرأها مباشرة هنا — وإذا أردت التفاصيل الكاملة، ستجد رابط المقال والمصدر أسفل كل موضوع.
+          أهلاً ${firstName}! جمعنا لك أهم أخبار الوصولية الرقمية بلغة بسيطة وسريعة لتقرأها مباشرة هنا — ولمن يحب التوسّع أكثر، أضفنا رابط المصدر الرسمي أسفل كل موضوع.
         </p>
       </td>
     </tr>
