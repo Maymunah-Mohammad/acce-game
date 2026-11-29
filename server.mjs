@@ -246,6 +246,19 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_newsletter_gifs_owner ON newsletter_section_gifs (owner_key, article_slug);
 `);
 
+/* ترحيل أي GIFs محفوظة سابقاً تحت مفاتيح مستخدمين إلى المفتاح الموحّد global حتى لا تُفقد */
+try {
+  db.exec(`
+    INSERT OR IGNORE INTO newsletter_section_gifs (owner_key, article_slug, section_index, gif_url, gif_alt, updated_at)
+    SELECT 'global', article_slug, section_index, gif_url, gif_alt, updated_at
+    FROM newsletter_section_gifs
+    WHERE owner_key != 'global'
+    ORDER BY datetime(updated_at) DESC;
+  `);
+} catch {
+  /* تجاهل */
+}
+
 /* إزالة الأسماء التجريبية الوهمية السابقة والاحتفاظ بنتائج اللاعبين الحقيقيين فقط */
 const LEGACY_DEMO_NAMES = [
   'سارة العتيبي',
@@ -649,13 +662,55 @@ function formatShareDuration(sec) {
    محرّك النشرة البريدية الدورية لملخصات مقالات الوصولية (PDPL + WCAG)
    ===================================================================== */
 
+function loadSavedSectionGifs() {
+  const map = {};
+  try {
+    const rows = db
+      .prepare(
+        `SELECT owner_key, article_slug, section_index, gif_url, gif_alt
+         FROM newsletter_section_gifs
+         ORDER BY CASE WHEN owner_key = 'global' THEN 0 ELSE 1 END, datetime(updated_at) DESC`
+      )
+      .all();
+    for (const r of rows) {
+      const k = `${r.article_slug}::${r.section_index}`;
+      if (!map[k] && r.gif_url) {
+        map[k] = {
+          gifUrl: r.gif_url || '',
+          gifAlt: r.gif_alt || '',
+        };
+      }
+    }
+  } catch {
+    /* تجاهل */
+  }
+  return map;
+}
+
 function loadBlogArticles() {
   const targetBlogPath = existsSync(RUNTIME_BLOG_PATH)
     ? RUNTIME_BLOG_PATH
     : SEED_BLOG_PATH;
   try {
     const parsed = JSON.parse(readFileSync(targetBlogPath, 'utf8'));
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const savedGifs = loadSavedSectionGifs();
+    return parsed.map((art) => {
+      if (!art || !Array.isArray(art.sections)) return art;
+      const slug = String(art.slug || '');
+      const enrichedSections = art.sections.map((sec, idx) => {
+        const saved = savedGifs[`${slug}::${idx}`];
+        if (saved && saved.gifUrl) {
+          return {
+            ...sec,
+            gifUrl: saved.gifUrl,
+            gifAlt: saved.gifAlt || sec.gifAlt || sec.heading || '',
+          };
+        }
+        return sec;
+      });
+      return { ...art, sections: enrichedSections };
+    });
   } catch {
     return [];
   }
@@ -681,28 +736,6 @@ function getNewsletterCategoryStyle(category) {
     return { bg: '#E6F7FA', color: '#0B6E7E', border: '#B5E8F0' };
   }
   return { bg: '#FFF4EB', color: '#9A3412', border: '#FED7AA' };
-}
-
-function loadSavedSectionGifs(ownerKey = 'global') {
-  const map = {};
-  try {
-    const rows = db
-      .prepare(
-        `SELECT article_slug, section_index, gif_url, gif_alt
-         FROM newsletter_section_gifs
-         WHERE owner_key = ?`
-      )
-      .all(ownerKey);
-    for (const r of rows) {
-      map[`${r.article_slug}::${r.section_index}`] = {
-        gifUrl: r.gif_url || '',
-        gifAlt: r.gif_alt || '',
-      };
-    }
-  } catch {
-    /* تجاهل */
-  }
-  return map;
 }
 
 function buildNewsletterDigestHtml({
@@ -887,6 +920,9 @@ function buildNewsletterDigestHtml({
              <p style="margin:3px 0 0;font-size:12.5px;color:#52476B;">أضيفي الـ GIF مباشرة من داخل كل قسم في المقالات أدناه — يُحفظ تلقائياً في قاعدة البيانات ويبقى محفوظاً عند تحديث الصفحة.</p>
            </div>
            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+             <button type="button" id="studio-save-all-btn" style="padding:9px 14px;border-radius:10px;border:none;background:#0E8A9E;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
+               حفظ جميع الـ GIFs الآن
+             </button>
              <button type="button" id="studio-mode-btn" style="padding:9px 13px;border-radius:10px;border:1px solid #DDD6FE;background:#F3EEFF;color:#5B21B6;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">
                إخفاء أزرار التعديل للمعاينة
              </button>
@@ -906,6 +942,7 @@ function buildNewsletterDigestHtml({
     ? `<script data-studio-only="1">
          (function(){
            var copyBtn = document.getElementById('studio-copy-html-btn');
+           var saveAllBtn = document.getElementById('studio-save-all-btn');
            var modeBtn = document.getElementById('studio-mode-btn');
            var copyStatus = document.getElementById('studio-copy-status');
            var hideEditors = false;
@@ -1103,6 +1140,38 @@ function buildNewsletterDigestHtml({
                }
              });
            });
+
+           if (saveAllBtn) {
+             saveAllBtn.addEventListener('click', async function(){
+               saveAllBtn.disabled = true;
+               var editors = Array.from(document.querySelectorAll('[data-inline-editor]'));
+               var savedCount = 0;
+               var okAll = true;
+               for (var i = 0; i < editors.length; i += 1) {
+                 var ed = editors[i];
+                 var slug = ed.getAttribute('data-article-slug');
+                 var idx = Number(ed.getAttribute('data-section-index'));
+                 var heading = ed.getAttribute('data-section-heading') || '';
+                 var gInput = ed.querySelector('[data-gif-input]');
+                 var aInput = ed.querySelector('[data-alt-input]');
+                 var bEl = ed.querySelector('[data-save-badge]');
+                 var url = (gInput && gInput.value ? gInput.value : '').trim();
+                 var alt = (aInput && aInput.value ? aInput.value : '').trim() || heading;
+                 if (url && /^https?:\\/\\//i.test(url)) {
+                   var ok = await persistGif(slug, idx, url, alt, bEl);
+                   if (ok) savedCount += 1;
+                   else okAll = false;
+                 }
+               }
+               saveAllBtn.disabled = false;
+               if (copyStatus) {
+                 copyStatus.textContent = okAll
+                   ? ('تم حفظ ' + savedCount + ' GIF بنجاح داخل المقالات والنشرة — ستبقى محفوظة دائماً!')
+                   : 'تعذّر حفظ بعض الروابط — تأكّدي من تسجيل الدخول بحساب المدير.';
+                 copyStatus.style.display = 'block';
+               }
+             });
+           }
 
            if (copyBtn) {
              copyBtn.addEventListener('click', async function(){
@@ -2297,8 +2366,8 @@ const server = http.createServer(async (req, res) => {
 
       if (!gifUrl) {
         db.prepare(
-          'DELETE FROM newsletter_section_gifs WHERE owner_key = ? AND article_slug = ? AND section_index = ?'
-        ).run(ownerKey, articleSlug, sectionIndex);
+          'DELETE FROM newsletter_section_gifs WHERE article_slug = ? AND section_index = ?'
+        ).run(articleSlug, sectionIndex);
         return sendJson(res, 200, { ok: true, deleted: true });
       }
 

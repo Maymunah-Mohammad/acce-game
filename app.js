@@ -2717,6 +2717,12 @@
 
     const sectionsHtml = (article.sections || [])
       .map((section) => {
+        const gifHtml =
+          section.gifUrl && isSafeHttpUrl(section.gifUrl)
+            ? `<figure class="article-section-gif">
+                 <img src="${escapeHtml(section.gifUrl)}" alt="${escapeHtml(section.gifAlt || section.heading || 'صورة توضيحية متحركة')}" loading="lazy">
+               </figure>`
+            : '';
         const paragraphsHtml = (section.paragraphs || [])
           .map((p) => `<p>${escapeHtml(p)}</p>`)
           .join('');
@@ -2731,6 +2737,7 @@
         return `
           <section class="article-section">
             <h2>${escapeHtml(section.heading)}</h2>
+            ${gifHtml}
             ${paragraphsHtml}
             ${pointsHtml}
           </section>

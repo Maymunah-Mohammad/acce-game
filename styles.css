@@ -5293,6 +5293,22 @@ button.event-side-card:disabled {
   }
 }
 
+.article-section-gif {
+  margin: 0.9rem 0 1.15rem;
+  text-align: center;
+}
+
+.article-section-gif img {
+  display: block;
+  margin: 0 auto;
+  max-width: 440px;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--purple-border);
+  box-shadow: var(--shadow-sm);
+}
+
 /* احترام تفضيل تقليل الحركة (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   html {
