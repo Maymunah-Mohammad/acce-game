@@ -528,7 +528,7 @@ export function buildOwnerDashboardHtml({ user }) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>لوحة المدير والبحث العلمي — تحدّي الوصولية</title>
+  <title>لوحة المدير — تحدّي الوصولية</title>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -649,23 +649,23 @@ export function buildOwnerDashboardHtml({ user }) {
   <div class="wrap">
     <header class="topbar">
       <div>
-        <h1>لوحة المدير والبحث العلمي — تحدّي الوصولية</h1>
+        <h1>لوحة المدير — تحدّي الوصولية</h1>
         <p>حساب المدير الموثّق: ${escapeHtml(user.name)} (<span class="mono">${escapeHtml(user.email)}</span>)</p>
       </div>
       <div class="topbar-actions">
         <a href="/api/newsletter/preview" class="btn btn-white">معاينة وتخصيص النشرة</a>
-        <a href="/api/owner/export/research.csv" class="btn btn-ghost">تصدير CSV للبحث (مجهول الهوية)</a>
+        <a href="/api/owner/export/research.csv" class="btn btn-ghost">تصدير البيانات CSV (مجهولة الهوية)</a>
         <a href="/#profile" class="btn btn-ghost">العودة للموقع ←</a>
       </div>
     </header>
 
     <nav class="tabs" role="tablist" aria-label="أقسام لوحة المدير">
-      <button type="button" class="tab-btn is-active" data-tab="research" role="tab" aria-selected="true">الإحصاءات العلمية والورقة البحثية</button>
+      <button type="button" class="tab-btn is-active" data-tab="research" role="tab" aria-selected="true">التحليلات والإحصاءات المتقدمة</button>
       <button type="button" class="tab-btn" data-tab="newsletter" role="tab" aria-selected="false">النشرة البريدية والتقييمات والمشتركين</button>
-      <button type="button" class="tab-btn" data-tab="players" role="tab" aria-selected="false">سجل اللاعبين والعيّنة</button>
+      <button type="button" class="tab-btn" data-tab="players" role="tab" aria-selected="false">سجل اللاعبين</button>
     </nav>
 
-    <div id="loading-box" class="card">جارٍ تحميل البيانات وحساب الإحصاءات البحثية…</div>
+    <div id="loading-box" class="card">جارٍ تحميل البيانات وحساب الإحصاءات…</div>
 
     <main id="owner-content" hidden>
       <!-- 1) تبويب البحث العلمي -->
@@ -732,10 +732,10 @@ export function buildOwnerDashboardHtml({ user }) {
         '</div>' +
 
         '<div class="card">' +
-          '<div class="card-head"><div><h2>الاختبارات الاستدلالية والارتباطات (Inferential & Correlational Statistics)</h2>' +
-          '<p class="card-sub">جاهزة للاستشهاد في أوراق ACM CHI / ASSETS / IEEE / APA 7th — تجمع الاختبارات البارامترية واللابارامترية.</p></div>' +
+          '<div class="card-head"><div><h2>الاختبارات الإحصائية والارتباطات (Inferential & Correlational Statistics)</h2>' +
+          '<p class="card-sub">ملخّص الاختبارات البارامترية واللابارامترية ومؤشرات حجم الأثر والارتباط.</p></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            '<a href="/api/owner/export/research.csv" class="btn btn-primary">تحميل Dataset مجهول الهوية (SPSS/R/Python CSV)</a>' +
+            '<a href="/api/owner/export/research.csv" class="btn btn-primary">تحميل البيانات مجهولة الهوية (SPSS/R/Python CSV)</a>' +
             '<a href="/api/owner/export/topics-summary.csv" class="btn btn-secondary">تحميل ملخّص المحاور CSV</a>' +
           '</div></div>' +
           '<div class="stat-grid">' +
@@ -774,8 +774,8 @@ export function buildOwnerDashboardHtml({ user }) {
         '<div class="card"><h2>توزيع درجات الدقة (Accuracy Histogram)</h2>' + histHtml + '</div>' +
 
         '<div class="card">' +
-          '<div class="card-head"><div><h2>فقرة APA 7th وجدول LaTeX جاهزان للورقة العلمية</h2>' +
-          '<p class="card-sub">تُحدَّث تلقائياً مع كل مشارك جديد — جاهزة للنسخ المباشر إلى Overleaf أو Word.</p></div>' +
+          '<div class="card-head"><div><h2>ملخّص إحصائي منسّق (APA 7th & LaTeX)</h2>' +
+          '<p class="card-sub">يتحدّث تلقائياً مع كل مشارك جديد — جاهز للنسخ المباشر.</p></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
             '<button type="button" class="btn btn-primary" id="copy-apa-btn">نسخ فقرة APA</button>' +
             '<button type="button" class="btn btn-sky" id="copy-latex-btn">نسخ جدول LaTeX</button>' +

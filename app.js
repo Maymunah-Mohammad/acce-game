@@ -547,7 +547,7 @@
           : `<span class="user-avatar" aria-hidden="true">${initial}</span>`;
 
       const adminLinkHtml = currentUser.isAdmin
-        ? '<a href="/owner" class="user-admin-link" title="لوحة المدير والبحث العلمي">لوحة المدير</a>'
+        ? '<a href="/owner" class="user-admin-link" title="لوحة المدير">لوحة المدير</a>'
         : '';
 
       headerAuthEl.innerHTML = `

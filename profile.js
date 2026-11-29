@@ -616,8 +616,8 @@
             isAdminUser
               ? `<div class="owner-account-bar" aria-label="أدوات المدير الخاصة">
                    <div class="owner-account-copy">
-                     <strong>لوحة المدير والبحث العلمي (خاصة بحسابكِ فقط)</strong>
-                     <p>استعرضي إحصاءات اللاعبين والورقة العلمية (APA / LaTeX / CSV) وتقييمات النشرة وعدد المشتركين.</p>
+                     <strong>لوحة المدير (خاصة بحسابكِ فقط)</strong>
+                     <p>استعرضي إحصاءات اللاعبين والتحليلات الإحصائية وتقييمات النشرة وعدد المشتركين.</p>
                    </div>
                    <div class="owner-account-actions">
                      <a href="/owner" class="btn btn-primary">فتح لوحة المدير ←</a>
