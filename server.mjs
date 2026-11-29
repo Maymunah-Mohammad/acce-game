@@ -1541,7 +1541,7 @@ function buildNewsletterDigestHtml({
     <!-- دعوة لتجربة التحديات -->
     <tr>
       <td style="background-color:#FFF4EB;border:1px solid #FDBA74;border-radius:16px;padding:20px 24px;text-align:right;direction:rtl;">
-        <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;">خلصت كل التحديات ؟</h2>
+        <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;"><span aria-hidden="true">🏆</span> خلصت كل التحديات ؟</h2>
         <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#3A3154;">
           جميع التحديات العشرة في لعبة «تحدّي الوصولية» جاهزة الآن (45 تحدّياً بصرياً) — جرّبها واختبر ملاحظتك في التصميم السهل للجميع.
         </p>
