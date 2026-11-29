@@ -1240,14 +1240,13 @@
     WCAG_TOPICS.forEach((topic) => {
       const countLabel = formatChallengeCount(topic.count);
       const li = document.createElement('li');
-      li.className = topic.isCommunityNew ? 'topic-card is-featured-topic' : 'topic-card';
+      li.className = 'topic-card';
       li.innerHTML = `
         <div class="topic-card-top">
           <h3 class="topic-name">${topic.ar}</h3>
           <span class="topic-count">${countLabel}</span>
         </div>
         <p class="topic-en">${topic.en}</p>
-        ${topic.tribute ? `<p class="topic-home-tribute">${escapeHtml(topic.tribute.prefix)} <span dir="ltr">${escapeHtml(topic.tribute.name)}</span></p>` : ''}
       `;
       fragment.appendChild(li);
     });
@@ -1278,7 +1277,9 @@
       `;
 
       const startBtn = li.querySelector('.challenge-card-btn');
-      startBtn.addEventListener('click', () => openTopicDialog(topic));
+      startBtn.addEventListener('click', () => {
+        setActiveView('play', { topicId: topic.id, updateHash: true, moveFocus: true });
+      });
 
       fragment.appendChild(li);
     });
@@ -1679,7 +1680,7 @@
     return 'بداية رائعة نحو التصميم الشامل';
   }
 
-  /* شاشة تعليمات مبسّطة قبل بدء التحدّي الأول في المحور (تناسب من 12 سنة فما فوق) */
+  /* صفحة تعريف وتعليمات المحور الكاملة قبل بدء السؤال الأول (بدون نافذة منبثقة) */
   function renderTopicInstructions(topic, challenges, state) {
     clearCooldownTimer();
     clearRoundTimer();
@@ -1690,10 +1691,47 @@
       preload.src = encodeURI(challenges[0].image);
     }
 
+    const countLabel = formatChallengeCount(topic.count);
+    const maxPoints = topic.count * 100;
+    const focusItemsHtml = (topic.focusAreas || [])
+      .map((item) => `<li>${escapeHtml(item)}</li>`)
+      .join('');
+    const outcomesHtml = (topic.outcomes || [])
+      .map((item) => `<li>${escapeHtml(item)}</li>`)
+      .join('');
+
     playShellCard.innerHTML = `
       <div class="topic-intro-card">
         ${buildTopicTributeHtml(topic, { compact: false })}
-        <div class="topic-intro-head">
+
+        <dl class="brief-stats" aria-label="ملخص المحور">
+          <div class="brief-stat">
+            <dt>عدد التحديات</dt>
+            <dd>${escapeHtml(countLabel)}</dd>
+          </div>
+          <div class="brief-stat">
+            <dt>الوقت التقريبي</dt>
+            <dd>${escapeHtml(topic.duration)}</dd>
+          </div>
+          <div class="brief-stat">
+            <dt>النقاط المتاحة</dt>
+            <dd>حتى ${maxPoints.toLocaleString('ar-SA')}+ نقطة</dd>
+          </div>
+        </dl>
+
+        <div class="topic-brief-grid">
+          <div class="brief-section topic-brief-panel">
+            <h2 class="brief-heading">على ماذا يركّز هذا المحور؟</h2>
+            <ul class="brief-focus-list">${focusItemsHtml}</ul>
+          </div>
+
+          <div class="brief-section topic-brief-panel">
+            <h2 class="brief-heading">المخرجات وما ستتعلّمه</h2>
+            <ul class="brief-outcomes-list">${outcomesHtml}</ul>
+          </div>
+        </div>
+
+        <div class="topic-intro-head topic-intro-timer-head">
           <span class="hud-pill hud-pill-step">قبل البدء • ${challenges.length} تحديات</span>
           <h2 class="topic-intro-title">خذ راحتك في القراءة.. الوقت ما يضيع عليك! ⏱️</h2>
           <p class="topic-intro-desc">
@@ -1737,6 +1775,7 @@
               <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
+          <a href="#challenges" class="btn btn-secondary" id="intro-back-challenges-btn">العودة إلى التحديات</a>
         </div>
       </div>
     `;
@@ -1747,6 +1786,14 @@
       startBtn.addEventListener('click', () => {
         renderChallengeRound(topic, challenges, state);
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    const backBtn = playShellCard.querySelector('#intro-back-challenges-btn');
+    if (backBtn) {
+      backBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        setActiveView('challenges', { updateHash: true, moveFocus: true });
       });
     }
   }

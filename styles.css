@@ -5701,6 +5701,31 @@ button.event-side-card:disabled {
   }
 }
 
+/* شبكة تعريف المحور الكاملة في صفحة البدء (بدلاً من النافذة المنبثقة) */
+.topic-brief-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.topic-brief-panel {
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+}
+
+.topic-intro-timer-head {
+  padding-top: 1rem;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+@media (max-width: 720px) {
+  .topic-brief-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* احترام تفضيل تقليل الحركة (WCAG 2.3.3) */
 @media (prefers-reduced-motion: reduce) {
   html {
