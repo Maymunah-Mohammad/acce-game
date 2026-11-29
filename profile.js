@@ -435,7 +435,11 @@
       return true;
     });
 
-    /* حالة الاشتراك في النشرة البريدية */
+    /* حالة الاشتراك في النشرة البريدية وصلاحية المدير */
+    const isAdminUser = Boolean(
+      (serverData && serverData.user && serverData.user.isAdmin) ||
+        (currentUser && currentUser.isAdmin)
+    );
     const isNewsletterOptIn = Boolean(
       (serverData && serverData.user && serverData.user.newsletterOptIn) ||
         (currentUser && currentUser.newsletterOptIn)
@@ -566,6 +570,11 @@
                     <span>${escapeHtml(level.title)}</span>
                   </span>
                   <span class="profile-provider-pill">${escapeHtml(providerBadge)}</span>
+                  ${
+                    isAdminUser
+                      ? '<a href="/owner" class="btn btn-primary" style="min-height:36px;padding:6px 14px;font-size:0.84rem;">لوحة المدير والبحث العلمي ←</a>'
+                      : ''
+                  }
                 </div>
                 <h1 id="profile-heading" class="profile-name">
                   ${currentUser ? escapeHtml(currentUser.name) : 'ملفي وإنجازاتي'}

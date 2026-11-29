@@ -15,6 +15,13 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  buildOwnerAnalyticsPayload,
+  buildAnonymizedResearchCsv,
+  buildTopicsSummaryCsv,
+  buildSubscribersCsv,
+  buildOwnerDashboardHtml,
+} from './owner-dashboard.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8000;
@@ -116,6 +123,20 @@ const GIPHY_API_KEY = (process.env.GIPHY_API_KEY || '').trim();
 const NEWSLETTER_FROM_EMAIL = (process.env.NEWSLETTER_FROM_EMAIL || '').trim();
 const NEWSLETTER_FROM_NAME = (process.env.NEWSLETTER_FROM_NAME || 'تحدّي الوصولية').trim();
 const NEWSLETTER_INTERVAL_DAYS = Math.max(1, Number(process.env.NEWSLETTER_INTERVAL_DAYS || 14));
+const OWNER_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS || 'wr.maymunah@gmail.com')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+function isOwnerUser(user) {
+  return Boolean(
+    user &&
+      typeof user.email === 'string' &&
+      OWNER_EMAILS.has(user.email.trim().toLowerCase())
+  );
+}
 
 const hasGoogleAuth = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 const hasLinkedInAuth = Boolean(LINKEDIN_CLIENT_ID && LINKEDIN_CLIENT_SECRET);
@@ -334,6 +355,7 @@ function getSessionUser(req) {
     email: user.email,
     avatarUrl: user.avatar_url,
     newsletterOptIn: Boolean(user.newsletter_opt_in),
+    isAdmin: isOwnerUser(user),
   };
 }
 
@@ -1407,6 +1429,7 @@ function buildUserProfilePayload(userId, { includePrivate = false } = {}) {
         ? {
             email: userRow.email || '',
             newsletterOptIn: Boolean(userRow.newsletter_opt_in),
+            isAdmin: isOwnerUser(userRow),
           }
         : {}),
     },
@@ -2253,7 +2276,10 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/newsletter/save-gif' && req.method === 'POST') {
       const sessionUser = getSessionUser(req);
-      const ownerKey = sessionUser ? `user:${sessionUser.id}` : 'global';
+      if (!isOwnerUser(sessionUser)) {
+        return sendJson(res, 403, { error: 'تعديل وحفظ الـ GIFs متاح لحساب المدير فقط.' });
+      }
+      const ownerKey = 'global';
       let body = {};
       try {
         body = await readJsonBody(req);
@@ -2292,16 +2318,16 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/newsletter/preview' && (req.method === 'GET' || req.method === 'HEAD')) {
       const sessionUser = getSessionUser(req);
-      const ownerKey = sessionUser ? `user:${sessionUser.id}` : 'global';
-      const savedGifs = loadSavedSectionGifs(ownerKey);
+      const canEdit = isOwnerUser(sessionUser);
+      const savedGifs = loadSavedSectionGifs('global');
       const articles = loadBlogArticles();
-      const showBanner = reqUrl.searchParams.get('raw') !== '1';
+      const showStudio = reqUrl.searchParams.get('raw') !== '1' && canEdit;
       const html = buildNewsletterDigestHtml({
-        recipientName: sessionUser?.name || 'ميمونة',
+        recipientName: sessionUser?.name || 'صديق الوصولية',
         articles,
         baseOrigin: origin || 'https://accessibility-game.up.railway.app',
         unsubscribeUrl: `${origin || 'https://accessibility-game.up.railway.app'}/#profile`,
-        isPreview: showBanner,
+        isPreview: showStudio,
         savedGifs,
       });
       res.writeHead(200, {
@@ -2309,6 +2335,73 @@ const server = http.createServer(async (req, res) => {
         'Cache-Control': 'no-cache',
       });
       return res.end(req.method === 'HEAD' ? undefined : html);
+    }
+
+    /* =====================================================================
+       مسارات لوحة المدير والبحث العلمي (محصورة بـ wr.maymunah@gmail.com فقط)
+       ===================================================================== */
+
+    if (pathname === '/owner' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) {
+        const loginHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دخول المدير — تحدّي الوصولية</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#FAF8FF;font-family:'IBM Plex Sans Arabic',sans-serif;color:#1F1638;"><main style="max-width:440px;width:100%;background:#FFF;border:1.5px solid #DDD6FE;border-radius:20px;padding:28px;text-align:center;"><h1 style="margin:0 0 10px;font-size:21px;">لوحة المدير والبحث العلمي</h1><p style="margin:0 0 20px;font-size:14.5px;color:#52476B;">يرجى تسجيل الدخول بحساب المدير المصرّح له للوصول إلى الإحصاءات البحثية وتقييمات النشرة.</p><a href="/auth/google?returnTo=%23profile" style="display:inline-block;padding:12px 24px;border-radius:12px;background:#6D28D9;color:#FFF;font-weight:700;text-decoration:none;">تسجيل الدخول عبر Google</a></main></body></html>`;
+        res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(req.method === 'HEAD' ? undefined : loginHtml);
+      }
+      if (!isOwnerUser(sessionUser)) {
+        const denyHtml = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>غير مصرّح</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#FAF8FF;font-family:'IBM Plex Sans Arabic',sans-serif;color:#1F1638;"><main style="max-width:440px;width:100%;background:#FFF;border:1.5px solid #FBCFE8;border-radius:20px;padding:28px;text-align:center;"><h1 style="margin:0 0 10px;font-size:21px;color:#BE185D;">403 — وصول غير مصرّح</h1><p style="margin:0 0 20px;font-size:14.5px;color:#52476B;">هذه اللوحة محصورة بصاحب المشروع فقط.</p><a href="/" style="display:inline-block;padding:11px 22px;border-radius:12px;background:#6D28D9;color:#FFF;font-weight:700;text-decoration:none;">العودة للرئيسية</a></main></body></html>`;
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(req.method === 'HEAD' ? undefined : denyHtml);
+      }
+      const html = buildOwnerDashboardHtml({ user: sessionUser });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : html);
+    }
+
+    if (pathname === '/api/owner/analytics' && req.method === 'GET') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      return sendJson(res, 200, buildOwnerAnalyticsPayload(db));
+    }
+
+    if (pathname === '/api/owner/export/research.csv' && req.method === 'GET') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      const csv = buildAnonymizedResearchCsv(db);
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="wcag-accessibility-research-anonymized.csv"',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(csv);
+    }
+
+    if (pathname === '/api/owner/export/topics-summary.csv' && req.method === 'GET') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      const csv = buildTopicsSummaryCsv(db);
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="wcag-topics-statistical-summary.csv"',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(csv);
+    }
+
+    if (pathname === '/api/owner/export/subscribers.csv' && req.method === 'GET') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      const csv = buildSubscribersCsv(db);
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="newsletter-subscribers.csv"',
+        'Cache-Control': 'no-store',
+      });
+      return res.end(csv);
     }
 
     /* 3. واجهة لوحة الصدارة (قراءة مجمّعة لكل لاعب) */
