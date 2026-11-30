@@ -863,7 +863,7 @@
           </div>
         </section>
 
-        <!-- حالة جميع المحاور العشرة -->
+        <!-- حالة جميع المحاور -->
         <section class="profile-card" aria-labelledby="topics-mastery-heading">
           <div class="profile-card-head">
             <div>
@@ -874,6 +874,38 @@
           </div>
           <ul class="p-topics-grid">${topicsCardsHtml}</ul>
         </section>
+
+        ${
+          currentUser && !isAdminUser
+            ? `<section class="profile-card profile-danger-card" aria-labelledby="delete-account-heading">
+                 <div class="profile-danger-row">
+                   <div>
+                     <h2 id="delete-account-heading" class="profile-danger-title">حذف الحساب والبيانات</h2>
+                     <p class="profile-danger-desc">
+                       يمكنك حذف حسابك وجميع نتائجك في لوحة الصدارة وسجل قراءاتك واشتراك النشرة البريدية نهائياً في أي وقت.
+                     </p>
+                   </div>
+                   <button type="button" class="btn-danger-outline" id="profile-delete-account-open-btn">
+                     حذف حسابي نهائياً
+                   </button>
+                 </div>
+                 <div class="profile-danger-confirm" id="profile-delete-confirm-box" hidden>
+                   <p class="profile-danger-warn">
+                     <strong>تنبيه:</strong> سيُحذف حسابك وجميع نتائجك في لوحة الصدارة بشكل نهائي ولا يمكن استرجاعها لاحقاً. هل أنت متأكد؟
+                   </p>
+                   <div class="profile-danger-actions">
+                     <button type="button" class="btn-danger-solid" id="profile-delete-account-confirm-btn">
+                       نعم، احذف حسابي نهائياً
+                     </button>
+                     <button type="button" class="btn btn-secondary" id="profile-delete-account-cancel-btn">
+                       إلغاء
+                     </button>
+                   </div>
+                 </div>
+                 <p id="profile-delete-status" class="profile-danger-status" role="status" aria-live="polite" hidden></p>
+               </section>`
+            : ''
+        }
       </div>
     `;
 
@@ -966,6 +998,76 @@
     rootEl.querySelectorAll('[data-trigger-signin]').forEach((btn) => {
       btn.addEventListener('click', () => deps.openSignInDialog('#profile'));
     });
+
+    /* حذف الحساب الذاتي مع خطوة تأكيد واضحة (PDPL) */
+    const openDeleteBtn = rootEl.querySelector('#profile-delete-account-open-btn');
+    const confirmBox = rootEl.querySelector('#profile-delete-confirm-box');
+    const confirmDeleteBtn = rootEl.querySelector('#profile-delete-account-confirm-btn');
+    const cancelDeleteBtn = rootEl.querySelector('#profile-delete-account-cancel-btn');
+    const deleteStatusEl = rootEl.querySelector('#profile-delete-status');
+
+    if (openDeleteBtn && confirmBox) {
+      openDeleteBtn.addEventListener('click', () => {
+        confirmBox.hidden = false;
+        openDeleteBtn.hidden = true;
+        if (confirmDeleteBtn) confirmDeleteBtn.focus();
+      });
+    }
+
+    if (cancelDeleteBtn && confirmBox && openDeleteBtn) {
+      cancelDeleteBtn.addEventListener('click', () => {
+        confirmBox.hidden = true;
+        openDeleteBtn.hidden = false;
+        openDeleteBtn.focus();
+      });
+    }
+
+    if (confirmDeleteBtn) {
+      confirmDeleteBtn.addEventListener('click', async () => {
+        confirmDeleteBtn.disabled = true;
+        if (cancelDeleteBtn) cancelDeleteBtn.disabled = true;
+        if (deleteStatusEl) {
+          deleteStatusEl.textContent = 'جارٍ حذف حسابك وجميع بياناتك نهائياً...';
+          deleteStatusEl.hidden = false;
+        }
+        try {
+          const res = await fetch('/api/account/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm: true }),
+          });
+          const out = await res.json().catch(() => ({}));
+          if (res.ok && out.ok) {
+            try {
+              localStorage.removeItem('accessibility_game_progress_v1');
+              localStorage.removeItem('accessibility_game_leaderboard_v2');
+              localStorage.removeItem('accessibility_game_player_name_v1');
+              localStorage.removeItem(READ_ARTICLES_KEY);
+              localStorage.removeItem(TRIED_EVENTS_KEY);
+            } catch {
+              /* تجاهل */
+            }
+            if (deps && typeof deps.announce === 'function') {
+              deps.announce('تم حذف حسابك وجميع بياناتك نهائياً بنجاح.');
+            }
+            window.location.hash = '#home';
+            window.location.reload();
+            return;
+          }
+          if (deleteStatusEl) {
+            deleteStatusEl.textContent = out.error || 'تعذّر حذف الحساب حالياً، يرجى المحاولة مجدداً.';
+            deleteStatusEl.hidden = false;
+          }
+        } catch {
+          if (deleteStatusEl) {
+            deleteStatusEl.textContent = 'تعذّر الاتصال بالخادم لحذف الحساب حالياً.';
+            deleteStatusEl.hidden = false;
+          }
+        }
+        confirmDeleteBtn.disabled = false;
+        if (cancelDeleteBtn) cancelDeleteBtn.disabled = false;
+      });
+    }
   }
 
   /* ========================================================================

@@ -1908,6 +1908,31 @@ async function processNewsletterSendQueue() {
   }
 }
 
+/* حذف حساب مستخدم وجميع بياناته ونتائجه نهائياً (وفق حق المحو في PDPL) */
+function deleteUserAccountCompletely(userId) {
+  const uid = Number(userId);
+  if (!Number.isInteger(uid) || uid <= 0) return { deleted: false };
+  const existing = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(uid);
+  if (!existing) return { deleted: false };
+
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM scores WHERE user_id = ?').run(uid);
+    db.prepare('DELETE FROM user_activity WHERE user_id = ?').run(uid);
+    db.prepare('DELETE FROM newsletter_send_queue WHERE user_id = ?').run(uid);
+    db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+    db.exec('COMMIT');
+    return { deleted: true, userId: uid, name: existing.name || '' };
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      /* تجاهل */
+    }
+    throw err;
+  }
+}
+
 /* تجميع بيانات الملف الشخصي (الخاص أو العام القابل للمشاركة) */
 function buildUserProfilePayload(userId, { includePrivate = false } = {}) {
   const userRow = db
@@ -2286,6 +2311,36 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/auth/logout' && req.method === 'POST') {
       const clearCookie = serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure });
       return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie });
+    }
+
+    /* حذف المستخدم لحسابه الشخصي نهائياً (حق المحو الذاتي وفق PDPL) */
+    if (pathname === '/api/account/delete' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) {
+        return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      }
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        body = {};
+      }
+      if (body.confirm !== true) {
+        return sendJson(res, 400, { error: 'يرجى تأكيد طلب حذف الحساب أولاً.' });
+      }
+      if (isOwnerUser(sessionUser)) {
+        return sendJson(res, 400, {
+          error: 'حساب المدير محمي من الحذف المباشر حتى لا تفقدي صلاحية إدارة المنصّة.',
+        });
+      }
+      const outcome = deleteUserAccountCompletely(sessionUser.id);
+      const clearCookie = serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure });
+      return sendJson(
+        res,
+        200,
+        { ok: Boolean(outcome.deleted) },
+        { 'Set-Cookie': clearCookie }
+      );
     }
 
     /* واجهات ملف المستخدم الشخصي والملف العام ونشاط القراءة والفعاليات */
@@ -2921,9 +2976,43 @@ const server = http.createServer(async (req, res) => {
       const sessionUser = getSessionUser(req);
       if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
       if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
-      const payload = buildOwnerAnalyticsPayload(db);
+      const payload = buildOwnerAnalyticsPayload(db, { ownerEmails: OWNER_EMAILS });
       payload.newsletter.queue = getNewsletterQueueSummary();
       return sendJson(res, 200, payload);
+    }
+
+    /* حذف حساب أي مستخدم مسجّل من لوحة المدير (محصور بحساب المدير فقط) */
+    if (pathname === '/api/owner/users/delete' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'بيانات الطلب غير صالحة.' });
+      }
+      const targetUserId = Number(body.userId);
+      if (!Number.isInteger(targetUserId) || targetUserId <= 0 || body.confirm !== true) {
+        return sendJson(res, 400, { error: 'معرّف المستخدم أو التأكيد غير صالح.' });
+      }
+      const targetUser = db
+        .prepare('SELECT id, name, email FROM users WHERE id = ?')
+        .get(targetUserId);
+      if (!targetUser) {
+        return sendJson(res, 404, { error: 'الحساب غير موجود أو تم حذفه مسبقاً.' });
+      }
+      if (targetUser.id === sessionUser.id || isOwnerUser(targetUser)) {
+        return sendJson(res, 400, {
+          error: 'لا يمكن حذف حساب المدير من لوحة التحكم لحماية صلاحية الإدارة.',
+        });
+      }
+      const outcome = deleteUserAccountCompletely(targetUser.id);
+      return sendJson(res, 200, {
+        ok: Boolean(outcome.deleted),
+        deletedUserId: targetUser.id,
+        deletedName: targetUser.name,
+      });
     }
 
     if (pathname === '/api/owner/export/research.csv' && req.method === 'GET') {

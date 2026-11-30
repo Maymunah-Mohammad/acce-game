@@ -55,7 +55,7 @@ function csvEscape(val) {
   return s;
 }
 
-export function buildOwnerAnalyticsPayload(db) {
+export function buildOwnerAnalyticsPayload(db, { ownerEmails = new Set() } = {}) {
   const users = db
     .prepare(
       `SELECT id, provider, name, email, avatar_url, created_at, newsletter_opt_in, newsletter_updated_at
@@ -301,7 +301,11 @@ ${latexRows}
     const accs = playerAccListMap.get(pKey) || [];
     const durs = playerDurListMap.get(pKey) || [];
     const topicsDone = playerTopicsMap.has(pKey) ? playerTopicsMap.get(pKey).size : 0;
+    const emailNorm = String(u.email || '').trim().toLowerCase();
+    const isOwner = Boolean(emailNorm && ownerEmails instanceof Set && ownerEmails.has(emailNorm));
     return {
+      userId: Number(u.id),
+      isOwner,
       participantCode: `P${String(users.length - idx).padStart(3, '0')}`,
       name: u.name,
       provider: u.provider,
@@ -831,6 +835,9 @@ export function buildOwnerDashboardHtml({ user }) {
       /* --- تبويب سجل اللاعبين (بدون عرض الإيميلات حمايةً للخصوصية) --- */
       var playersRows = d.playersTable.length > 0
         ? d.playersTable.map(function(p){
+            var actionCell = p.isOwner
+              ? '<span class="pill pill-purple">حساب المدير</span>'
+              : '<button type="button" class="btn" data-delete-user-id="' + p.userId + '" data-delete-user-name="' + esc(p.name) + '" style="padding:6px 11px;font-size:0.78rem;background:#FDF2F8;color:#9D174D;border:1px solid #FBCFE8;">حذف الحساب</button>';
             return '<tr>' +
               '<td class="mono">' + esc(p.participantCode) + '</td>' +
               '<td><strong>' + esc(p.name) + '</strong></td>' +
@@ -841,9 +848,10 @@ export function buildOwnerDashboardHtml({ user }) {
               '<td class="num">' + fmt(p.avgDurationSec, ' ث') + '</td>' +
               '<td>' + (p.newsletterOptIn ? '<span class="pill pill-sky">مشترك ✓</span>' : '<span style="color:#62587D">غير مشترك</span>') + '</td>' +
               '<td class="mono">' + esc(p.createdAt) + '</td>' +
+              '<td>' + actionCell + '</td>' +
             '</tr>';
           }).join('')
-        : '<tr><td colspan="9" style="text-align:center;color:#62587D">لا يوجد حسابات مسجّلة بعد.</td></tr>';
+        : '<tr><td colspan="10" style="text-align:center;color:#62587D">لا يوجد حسابات مسجّلة بعد.</td></tr>';
 
       document.getElementById('panel-players').innerHTML =
         '<div class="kpi-grid">' +
@@ -853,11 +861,55 @@ export function buildOwnerDashboardHtml({ user }) {
           '<div class="kpi"><span class="kpi-label">أكملوا جميع المحاور (11/11)</span><strong class="kpi-val">' + c.fullCompletionPlayers + '</strong></div>' +
         '</div>' +
         '<div class="card">' +
-          '<div class="card-head"><div><h2>أداء الحسابات المسجّلة</h2><p class="card-sub">مرتّبة من الأحدث تسجيلاً — تم إخفاء البريد الإلكتروني التزاماً بخصوصية المستخدمين.</p></div></div>' +
+          '<div class="card-head"><div><h2>أداء الحسابات المسجّلة</h2><p class="card-sub">مرتّبة من الأحدث تسجيلاً — تم إخفاء البريد الإلكتروني التزاماً بخصوصية المستخدمين. يمكنكِ حذف أي حساب نهائياً مع جميع نتائجه عند الحاجة.</p></div></div>' +
+          '<p id="players-action-status" role="status" style="margin:0 0 10px;font-weight:700;color:#0E8A9E" hidden></p>' +
           '<div class="table-wrap"><table><thead><tr>' +
-            '<th class="num">المعرّف</th><th>الاسم</th><th>المزوّد</th><th class="num">المحاور</th><th class="num">المحاولات</th><th class="num">متوسط الدقة</th><th class="num">متوسط الزمن</th><th>النشرة</th><th>تاريخ التسجيل</th>' +
+            '<th class="num">المعرّف</th><th>الاسم</th><th>المزوّد</th><th class="num">المحاور</th><th class="num">المحاولات</th><th class="num">متوسط الدقة</th><th class="num">متوسط الزمن</th><th>النشرة</th><th>تاريخ التسجيل</th><th>إجراء</th>' +
           '</tr></thead><tbody>' + playersRows + '</tbody></table></div>' +
         '</div>';
+
+      /* ربط أزرار حذف الحساب في تبويب سجل اللاعبين */
+      document.querySelectorAll('[data-delete-user-id]').forEach(function(btn){
+        btn.addEventListener('click', async function(){
+          var uid = Number(btn.getAttribute('data-delete-user-id'));
+          var uname = btn.getAttribute('data-delete-user-name') || ('#' + uid);
+          var ok = window.confirm('هل أنتِ متأكدة من حذف حساب «' + uname + '» نهائياً مع جميع نتائجه في لوحة الصدارة واشتراك النشرة؟ لا يمكن التراجع عن هذا الإجراء.');
+          if (!ok) return;
+          var statusEl = document.getElementById('players-action-status');
+          btn.disabled = true;
+          btn.textContent = 'جارٍ الحذف...';
+          try {
+            var delRes = await fetch('/api/owner/users/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ userId: uid, confirm: true })
+            });
+            var delOut = await delRes.json().catch(function(){ return {}; });
+            if (delRes.ok && delOut.ok) {
+              if (statusEl) {
+                statusEl.textContent = 'تم حذف حساب «' + uname + '» وجميع بياناته نهائياً ✓ — جارٍ تحديث القائمة...';
+                statusEl.style.color = '#0E8A9E';
+                statusEl.hidden = false;
+              }
+              setTimeout(function(){ window.location.reload(); }, 650);
+              return;
+            }
+            if (statusEl) {
+              statusEl.textContent = delOut.error || 'تعذّر حذف الحساب.';
+              statusEl.style.color = '#BE185D';
+              statusEl.hidden = false;
+            }
+          } catch (e) {
+            if (statusEl) {
+              statusEl.textContent = 'تعذّر الاتصال بالخادم لحذف الحساب.';
+              statusEl.style.color = '#BE185D';
+              statusEl.hidden = false;
+            }
+          }
+          btn.disabled = false;
+          btn.textContent = 'حذف الحساب';
+        });
+      });
 
       /* التبديل بين التبويبات */
       document.querySelectorAll('[data-tab]').forEach(function(btn){
