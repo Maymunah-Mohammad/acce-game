@@ -22,6 +22,7 @@
     'input-gestures': 'الإدخال',
     'touch-targets': 'اللمس',
     'arabic-rtl': 'العربية RTL',
+    'ux-writing': 'كتابة UX',
   };
 
   const EVENT_CHECKLIST_ITEMS = [
@@ -638,7 +639,7 @@
             <div class="profile-card-head">
               <div>
                 <h2 id="star-plot-heading" class="profile-card-title">خريطة مهاراتك (Star Plot)</h2>
-                <p class="profile-card-sub">توزيع مستواك عبر محاور الوصولية العشرة — اضغط على أي محور لعرض تفاصيله.</p>
+                <p class="profile-card-sub">توزيع مستواك عبر جميع محاور الوصولية — اضغط على أي محور لعرض تفاصيله.</p>
               </div>
               <div class="star-legend" aria-hidden="true">
                 <span class="legend-dot is-strong">قوي (85%+)</span>

@@ -697,6 +697,7 @@ const SHARE_TOPIC_NAMES = {
   'input-gestures': 'الإدخال والإيماءات',
   'touch-targets': 'اللمس وأحجام الأهداف',
   'arabic-rtl': 'الوصولية العربية والـ RTL',
+  'ux-writing': 'كتابة تجربة المستخدم (UX Writing)',
 };
 
 function escapeHtmlAttr(str) {
@@ -1529,7 +1530,7 @@ function buildNewsletterDigestHtml({
       <td style="background-color:#FFF4EB;border:1px solid #FDBA74;border-radius:16px;padding:20px 24px;text-align:right;direction:rtl;">
         <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;"><span aria-hidden="true">🏆</span> خلصت كل التحديات ؟</h2>
         <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#3A3154;">
-          جميع محاور لعبة «تحدّي الوصولية» الـ 11 جاهزة الآن (51 تحدّياً بصرياً، من بينها محور الوصولية العربية والـ RTL) — جرّبها واختبر ملاحظتك في التصميم السهل للجميع.
+          جميع محاور لعبة «تحدّي الوصولية» الـ 12 جاهزة الآن (71 تحدّياً بصرياً، من بينها محور كتابة تجربة المستخدم UX Writing والوصولية العربية والـ RTL) — جرّبها واختبر ملاحظتك في التصميم السهل للجميع.
         </p>
         <a href="${baseOrigin}/#challenges" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;background-color:#0E8A9E;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
           ابدأ التحدّيات الآن ←
@@ -2189,7 +2190,7 @@ const server = http.createServer(async (req, res) => {
         ? `ملف إنجازات ${profile.user.name} في تحدّي الوصولية (WCAG 2.2)`
         : 'تحدّي الوصولية — اختبر مهاراتك في معايير WCAG 2.2';
       const ogDesc = profile
-        ? `أتمّ ${profile.stats.topicsCompleted} من 11 محوراً${profile.stats.avgAccuracy ? ` بمتوسط دقة ${profile.stats.avgAccuracy}%` : ''}${profile.stats.rank ? ` • المركز #${profile.stats.rank} في لوحة الصدارة` : ''} — استعرض خريطة المهارات والإنجازات الآن!`
+        ? `أتمّ ${profile.stats.topicsCompleted} من 12 محوراً${profile.stats.avgAccuracy ? ` بمتوسط دقة ${profile.stats.avgAccuracy}%` : ''}${profile.stats.rank ? ` • المركز #${profile.stats.rank} في لوحة الصدارة` : ''} — استعرض خريطة المهارات والإنجازات الآن!`
         : 'لعبة تعليمية تفاعلية لمعايير الوصولية الرقمية WCAG 2.2 ضمن مبادرات #عام_الذكاء_الاصطناعي.';
 
       const html = `<!DOCTYPE html>
@@ -2247,7 +2248,7 @@ const server = http.createServer(async (req, res) => {
         : 'تحدّي الوصولية — اختبر مهاراتك في معايير WCAG 2.2';
       const ogDesc = topicAr
         ? `${correct} من ${total} تحديات صحيحة${sec ? ` خلال ${formatShareDuration(sec)}` : ''} وفق معايير WCAG 2.2 — جرّب اختبار مهاراتك في الوصولية الرقمية الآن!`
-        : 'لعبة تعليمية تفاعلية لاكتشاف أخطاء الوصولية الرقمية عبر 11 محوراً و51 تحدّياً بصرياً ضمن مبادرات #عام_الذكاء_الاصطناعي.';
+        : 'لعبة تعليمية تفاعلية لاكتشاف أخطاء الوصولية الرقمية عبر 12 محوراً و71 تحدّياً بصرياً ضمن مبادرات #عام_الذكاء_الاصطناعي.';
 
       const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
