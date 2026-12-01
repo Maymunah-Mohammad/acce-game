@@ -1502,7 +1502,33 @@
     },
     contact: {
       title: 'تواصل معنا',
-      desc: 'يسعدني استقبال ملاحظاتكم ومقترحاتكم لتطوير التحديات وتحسين تجربة الوصولية الرقمية في اللعبة عبر حسابي على LinkedIn.',
+      desc: 'يسعدني استقبال ملاحظاتكم ومقترحاتكم لتطوير التحديات وتحسين تجربة الوصولية الرقمية في اللعبة.',
+      richHtml: `
+        <aside class="topic-tribute-card contact-founder-card" aria-label="التعريف بصاحبة المبادرة">
+          <img
+            src="assets/founder-maymunah.png"
+            alt="ميمونة الدغيثر"
+            class="topic-tribute-card-avatar contact-founder-avatar"
+            width="54"
+            height="54"
+            loading="lazy"
+          >
+          <div class="topic-tribute-card-body">
+            <span class="topic-tribute-badge">صاحبة المبادرة</span>
+            <p class="topic-tribute-heading">
+              <a
+                href="https://www.linkedin.com/in/maymunah-aldeghaither-1a6700201"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="topic-tribute-link"
+              >
+                ميمونة الدغيثر ↗
+              </a>
+            </p>
+            <p class="topic-tribute-note">مبادرة تعليمية تفاعلية لتبسيط ونشر ثقافة الوصولية الرقمية ومعايير WCAG 2.2 بالعربية.</p>
+          </div>
+        </aside>
+      `,
       actionLink: {
         label: 'التواصل عبر LinkedIn',
         url: 'https://www.linkedin.com/in/maymunah-aldeghaither-1a6700201',
@@ -3375,6 +3401,7 @@
       openDialog({
         title: policy.title,
         desc: policy.desc,
+        richHtml: policy.richHtml || '',
         showLeaderboardAction: false,
         actionLink: policy.actionLink || null,
       });

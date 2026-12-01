@@ -5650,6 +5650,14 @@ button.event-side-card:disabled {
   line-height: 1.6;
 }
 
+.contact-founder-card {
+  margin-bottom: 0;
+}
+
+.contact-founder-avatar {
+  background: #F5C784;
+}
+
 @media (max-width: 560px) {
   .topic-tribute-card {
     flex-direction: column;
