@@ -272,6 +272,20 @@ db.exec(`
     kind TEXT NOT NULL DEFAULT 'broadcast',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+  CREATE TABLE IF NOT EXISTS newsletter_schedule_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    week_key TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'sent',
+    details TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (week_key, event_type)
+  );
+  CREATE TABLE IF NOT EXISTS newsletter_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
   CREATE INDEX IF NOT EXISTS idx_scores_player ON scores (name, topic);
   CREATE INDEX IF NOT EXISTS idx_scores_user ON scores (user_id, topic_id);
   CREATE INDEX IF NOT EXISTS idx_users_newsletter ON users (newsletter_opt_in);
@@ -1046,6 +1060,21 @@ function buildNewsletterDigestHtml({
          (متبقي <strong>${activeCamp.pendingCount}</strong> مشترك${activeCamp.estimatedDaysLeft > 0 ? ` • يُستكمل تلقائياً خلال ~${activeCamp.estimatedDaysLeft} يوم بمعدل ${quotaInfo.dailyLimit} مشترك يومياً` : ''}).
        </div>`
     : '';
+  const sched = quotaInfo.schedule || { autoSendEnabled: true };
+  const autoSendEnabled = sched.autoSendEnabled !== false;
+  const scheduleBarHtml = `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:${autoSendEnabled ? '#F5FCFD' : '#FFF4EB'};border:1px solid ${autoSendEnabled ? '#99E2EE' : '#FDBA74'};color:${autoSendEnabled ? '#0B5563' : '#9A3412'};font-size:12.5px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+       <span id="studio-schedule-label">
+         <strong>الجدول الأسبوعي:</strong> تذكير الـ GIFs على بريدك كل <strong>أربعاء 9:00 ص</strong> • الإرسال التلقائي كل <strong>خميس 9:00 ص</strong> (بتوقيت السعودية) — الحالة: <strong>${autoSendEnabled ? 'مفعّل ✓' : 'متوقف مؤقتاً'}</strong>
+       </span>
+       <span style="display:inline-flex;flex-wrap:wrap;gap:6px;">
+         <button type="button" id="studio-reminder-test-btn" style="padding:6px 11px;border-radius:8px;border:1px solid #99E2EE;background:#FFFFFF;color:#0B5563;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
+           إرسال تذكير الـ GIFs لبريدي الآن
+         </button>
+         <button type="button" id="studio-schedule-toggle-btn" data-enabled="${autoSendEnabled ? '1' : '0'}" style="padding:6px 11px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;color:#4C1D95;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
+           ${autoSendEnabled ? 'إيقاف التلقائي مؤقتاً' : 'تفعيل الإرسال التلقائي'}
+         </button>
+       </span>
+     </div>`;
 
   const previewStudio = isPreview
     ? `<aside id="newsletter-preview-studio" data-studio-only="1" style="max-width:640px;margin:0 auto 18px;padding:14px 18px;background-color:#FFFFFF;border:2px solid #C4B5FD;border-radius:16px;font-size:13.5px;color:#1F1638;text-align:right;direction:rtl;box-shadow:0 8px 24px rgba(109,40,217,0.08);">
@@ -1073,6 +1102,7 @@ function buildNewsletterDigestHtml({
            </div>
          </div>
          ${activeCampHtml}
+         ${scheduleBarHtml}
          <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#FAF8FF;border:1px solid #E9E2F8;">
            <div style="font-size:12.5px;color:#52476B;margin-bottom:6px;">
              عنوان الإرسال الحالي:
@@ -1093,6 +1123,8 @@ function buildNewsletterDigestHtml({
            var saveAllBtn = document.getElementById('studio-save-all-btn');
            var sendTestBtn = document.getElementById('studio-send-test-btn');
            var sendAllBtn = document.getElementById('studio-send-all-btn');
+           var reminderTestBtn = document.getElementById('studio-reminder-test-btn');
+           var scheduleToggleBtn = document.getElementById('studio-schedule-toggle-btn');
            var customTitleInput = document.getElementById('studio-custom-title-input');
            var subjectPreviewEl = document.getElementById('studio-subject-preview');
            var heroTitleEl = document.getElementById('newsletter-hero-heading');
@@ -1372,6 +1404,71 @@ function buildNewsletterDigestHtml({
                  }
                }
                sendTestBtn.disabled = false;
+             });
+           }
+
+           if (reminderTestBtn) {
+             reminderTestBtn.addEventListener('click', async function(){
+               reminderTestBtn.disabled = true;
+               if (copyStatus) {
+                 copyStatus.textContent = 'جارٍ إرسال رسالة تذكير إضافة الـ GIFs إلى بريدك الآن...';
+                 copyStatus.style.color = '#6D28D9';
+                 copyStatus.style.display = 'block';
+               }
+               try {
+                 var res = await fetch('/api/owner/newsletter/send-reminder-test', {
+                   method: 'POST',
+                   headers: { 'Content-Type': 'application/json' },
+                   body: '{}'
+                 });
+                 var out = await res.json().catch(function(){ return {}; });
+                 if (copyStatus) {
+                   copyStatus.textContent = res.ok && out.ok
+                     ? ('تم إرسال تذكير الـ GIFs التجريبي إلى بريدك بنجاح ✓')
+                     : (out.error || 'تعذّر إرسال التذكير التجريبي.');
+                   copyStatus.style.color = res.ok && out.ok ? '#0E8A9E' : '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+               } catch (e) {
+                 if (copyStatus) {
+                   copyStatus.textContent = 'تعذّر الاتصال بالخادم لإرسال التذكير.';
+                   copyStatus.style.color = '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+               }
+               reminderTestBtn.disabled = false;
+             });
+           }
+
+           if (scheduleToggleBtn) {
+             scheduleToggleBtn.addEventListener('click', async function(){
+               var currentlyEnabled = scheduleToggleBtn.getAttribute('data-enabled') === '1';
+               var nextEnabled = !currentlyEnabled;
+               scheduleToggleBtn.disabled = true;
+               try {
+                 var res = await fetch('/api/owner/newsletter/schedule-toggle', {
+                   method: 'POST',
+                   headers: { 'Content-Type': 'application/json' },
+                   body: JSON.stringify({ enabled: nextEnabled })
+                 });
+                 var out = await res.json().catch(function(){ return {}; });
+                 if (res.ok && out.ok) {
+                   window.location.reload();
+                   return;
+                 }
+                 if (copyStatus) {
+                   copyStatus.textContent = out.error || 'تعذّر تحديث حالة الجدول التلقائي.';
+                   copyStatus.style.color = '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+               } catch (e) {
+                 if (copyStatus) {
+                   copyStatus.textContent = 'تعذّر الاتصال بالخادم لتحديث الجدول.';
+                   copyStatus.style.color = '#BE185D';
+                   copyStatus.style.display = 'block';
+                 }
+               }
+               scheduleToggleBtn.disabled = false;
              });
            }
 
@@ -1734,6 +1831,7 @@ function getNewsletterQueueSummary() {
     remainingToday,
     activeCampaign,
     recentIssues,
+    schedule: getNewsletterScheduleStatus(),
   };
 }
 
@@ -1906,6 +2004,467 @@ async function processNewsletterSendQueue() {
     };
   } finally {
     isProcessingNewsletterQueue = false;
+  }
+}
+
+/* ==========================================================================
+   الجدول الأسبوعي التلقائي للنشرة البريدية (توقيت السعودية UTC+3):
+   - الأربعاء 9:00 صباحاً: إرسال تذكير إضافة الـ GIFs على إيميل صاحبة الموقع (قبل 24 ساعة)
+   - الخميس 9:00 صباحاً: اعتماد وإرسال العدد تلقائياً بالـ GIFs المحفوظة ما لم يُرسل يدوياً أو يُوقف مؤقتاً
+   ========================================================================== */
+function getNewsletterSetting(key, fallback = '') {
+  try {
+    const row = db.prepare('SELECT value FROM newsletter_settings WHERE key = ?').get(String(key));
+    return row ? String(row.value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function setNewsletterSetting(key, value) {
+  db.prepare(
+    `INSERT INTO newsletter_settings (key, value, updated_at)
+     VALUES (?, ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+  ).run(String(key), String(value));
+}
+
+function isAutoNewsletterEnabled() {
+  return getNewsletterSetting('auto_send_enabled', '1') !== '0';
+}
+
+function getRiyadhNowParts(now = new Date()) {
+  const riyadhMs = now.getTime() + 3 * 60 * 60 * 1000;
+  const d = new Date(riyadhMs);
+  const year = d.getUTCFullYear();
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  const dow = d.getUTCDay(); /* 0=الأحد .. 3=الأربعاء, 4=الخميس .. 6=السبت */
+  const hour = d.getUTCHours();
+  const minute = d.getUTCMinutes();
+  const wedDate = new Date(Date.UTC(year, month - 1, day + (3 - dow)));
+  const thuDate = new Date(Date.UTC(year, month - 1, day + (4 - dow)));
+  return {
+    year,
+    month,
+    day,
+    dow,
+    hour,
+    minute,
+    weekKey: wedDate.toISOString().slice(0, 10),
+    sendDateKey: thuDate.toISOString().slice(0, 10),
+  };
+}
+
+function hasScheduleEvent(weekKey, eventType) {
+  try {
+    const row = db
+      .prepare('SELECT id FROM newsletter_schedule_events WHERE week_key = ? AND event_type = ?')
+      .get(weekKey, eventType);
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
+function recordScheduleEvent(weekKey, eventType, status = 'sent', details = '') {
+  try {
+    db.prepare(
+      `INSERT OR IGNORE INTO newsletter_schedule_events (week_key, event_type, status, details)
+       VALUES (?, ?, ?, ?)`
+    ).run(weekKey, eventType, status, String(details || '').slice(0, 500));
+  } catch {
+    /* تجاهل */
+  }
+}
+
+function countUnsentBlogArticles() {
+  try {
+    const all = loadBlogArticles();
+    const sentSlugs = new Set(
+      db.prepare('SELECT slug FROM newsletter_dispatches').all().map((r) => String(r.slug || ''))
+    );
+    return all.filter((a) => a && a.slug && !sentSlugs.has(a.slug)).length;
+  } catch {
+    return 0;
+  }
+}
+
+function getNewsletterScheduleStatus() {
+  const riyadh = getRiyadhNowParts();
+  let lastReminder = null;
+  let lastAutoSend = null;
+  try {
+    lastReminder =
+      db
+        .prepare(
+          `SELECT week_key, created_at, details
+           FROM newsletter_schedule_events
+           WHERE event_type = 'gif_reminder'
+           ORDER BY id DESC LIMIT 1`
+        )
+        .get() || null;
+    lastAutoSend =
+      db
+        .prepare(
+          `SELECT week_key, created_at, details
+           FROM newsletter_schedule_events
+           WHERE event_type IN ('auto_send', 'manual_send')
+           ORDER BY id DESC LIMIT 1`
+        )
+        .get() || null;
+  } catch {
+    /* تجاهل */
+  }
+  return {
+    autoSendEnabled: isAutoNewsletterEnabled(),
+    reminderDayAr: 'الأربعاء 9:00 صباحاً (بتوقيت السعودية)',
+    sendDayAr: 'الخميس 9:00 صباحاً (بتوقيت السعودية)',
+    currentWeekKey: riyadh.weekKey,
+    unsentArticlesCount: countUnsentBlogArticles(),
+    reminderSentThisWeek: hasScheduleEvent(riyadh.weekKey, 'gif_reminder'),
+    sentThisWeek:
+      hasScheduleEvent(riyadh.weekKey, 'auto_send') ||
+      hasScheduleEvent(riyadh.weekKey, 'manual_send'),
+    lastReminderAt: lastReminder?.created_at || '',
+    lastAutoSendAt: lastAutoSend?.created_at || '',
+  };
+}
+
+function getPrimaryOwnerRecipient() {
+  const ownerEmail = Array.from(OWNER_EMAILS)[0] || '';
+  if (!ownerEmail) return null;
+  try {
+    const row = db
+      .prepare('SELECT name, email FROM users WHERE lower(email) = lower(?) LIMIT 1')
+      .get(ownerEmail);
+    if (row && row.email) {
+      return { email: row.email, name: row.name || 'ميمونة الدغيثر' };
+    }
+  } catch {
+    /* تجاهل */
+  }
+  return { email: ownerEmail, name: 'ميمونة الدغيثر' };
+}
+
+function buildGifReminderEmailHtml({
+  ownerName = 'ميمونة',
+  issueNumber = 1,
+  articles = [],
+  savedGifs = {},
+  subscribersCount = 0,
+  autoSendEnabled = true,
+  baseOrigin = 'https://accessibility-game.up.railway.app',
+  isTest = false,
+}) {
+  const subjectTitle = composeNewsletterSubject(issueNumber, '');
+  const previewUrl = `${baseOrigin}/api/newsletter/preview`;
+  const blogUrl = `${baseOrigin}/#blog`;
+  const ownerUrl = `${baseOrigin}/owner`;
+
+  const articlesRowsHtml = articles
+    .map((art, idx) => {
+      const slug = art.slug || '';
+      const gifCount = Object.keys(savedGifs[slug] || {}).filter(
+        (k) => savedGifs[slug][k] && savedGifs[slug][k].url
+      ).length;
+      const badgeBg = gifCount > 0 ? '#E6F7FA' : '#FFF4EB';
+      const badgeBorder = gifCount > 0 ? '#99E2EE' : '#FDBA74';
+      const badgeColor = gifCount > 0 ? '#0B5563' : '#9A3412';
+      const badgeText =
+        gifCount > 0 ? `${gifCount} GIF مضافة ✓` : 'بدون GIFs بعد — بانتظار الإضافة';
+      const articleDirectUrl = `${baseOrigin}/#blog/${encodeURIComponent(slug)}`;
+
+      return `
+        <tr>
+          <td style="padding:12px 14px;border-bottom:1px solid #EFEAF8;text-align:right;direction:rtl;">
+            <div style="font-size:14.5px;font-weight:700;color:#1F1638;line-height:1.55;margin-bottom:5px;">
+              ${idx + 1}. ${escapeHtmlAttr(art.title || '')}
+            </div>
+            <div style="font-size:12.5px;line-height:1.6;">
+              <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:${badgeBg};border:1px solid ${badgeBorder};color:${badgeColor};font-weight:700;">
+                ${badgeText}
+              </span>
+              &nbsp;
+              <a href="${articleDirectUrl}" target="_blank" rel="noopener noreferrer" style="color:#6D28D9;font-weight:700;text-decoration:underline;">
+                فتح المقال لإضافة GIFs ←
+              </a>
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join('');
+
+  const autoNoteHtml = autoSendEnabled
+    ? `<p style="margin:0;font-size:13.5px;line-height:1.75;color:#7C2D12;">
+         <strong>تذكير بالموعد التلقائي:</strong> سيبدأ الخادم إرسال هذا العدد تلقائياً إلى <strong>${subscribersCount} مشترك مفعّل</strong> غداً <strong>الخميس الساعة 9:00 صباحاً بتوقيت السعودية</strong> بالـ GIFs التي تحفظينها الآن. يمكنكِ أيضاً الإرسال مبكراً يدوياً أو إيقاف الإرسال التلقائي مؤقتاً من صفحة المعاينة أو لوحة المدير.
+       </p>`
+    : `<p style="margin:0;font-size:13.5px;line-height:1.75;color:#7C2D12;">
+         <strong>ملاحظة:</strong> الإرسال التلقائي متوقف مؤقتاً حالياً؛ يمكنكِ إضافة الـ GIFs ثم الإرسال يدوياً أو إعادة تفعيل الإرسال التلقائي من صفحة المعاينة.
+       </p>`;
+
+  const testRibbon = isTest
+    ? `<div style="margin:0 0 14px;padding:8px 12px;border-radius:10px;background-color:#F3EEFF;border:1px solid #D8B4FE;color:#5B21B6;font-size:12.5px;font-weight:700;">
+         هذه نسخة تجريبية من رسالة التذكير الأسبوعية (التي تصلكِ تلقائياً كل أربعاء الساعة 9:00 صباحاً بتوقيت السعودية).
+       </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تذكير إضافة الـ GIFs — ${escapeHtmlAttr(subjectTitle)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#FAF8FF;font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;color:#1F1638;direction:rtl;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF8FF;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px;background-color:#FFFFFF;border:1px solid #E5DDF5;border-radius:18px;overflow:hidden;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#6D28D9 0%,#5B21B6 100%);background-color:#6D28D9;padding:24px 26px;text-align:right;direction:rtl;">
+              <div style="display:inline-block;padding:4px 11px;border-radius:999px;background-color:#FFF4EB;color:#9A3412;font-size:12px;font-weight:700;margin-bottom:10px;">
+                ⏰ تذكير قبل الإرسال بـ 24 ساعة
+              </div>
+              <h1 style="margin:0 0 6px;font-size:21px;line-height:1.4;color:#FFFFFF;font-weight:700;">
+                حان وقت إضافة الـ GIFs لعدد الغد!
+              </h1>
+              <p style="margin:0;font-size:14px;line-height:1.65;color:#EDE9FE;">
+                أهلاً ${escapeHtmlAttr(ownerName)} — العدد القادم هو <strong>${escapeHtmlAttr(subjectTitle)}</strong>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px;text-align:right;direction:rtl;">
+              ${testRibbon}
+              <p style="margin:0 0 14px;font-size:14.5px;line-height:1.75;color:#3A3154;">
+                هذه هي المقالات الجاهزة للدخول في نشرة غداً الخميس (${articles.length} مقالات). يمكنكِ اختيار <strong>GIFs</strong> خفيفة ومعبّرة لكل قسم مباشرة من استوديو المعاينة أو من داخل صفحة المقالات، وستُحفظ تلقائياً في الموقع والنشرة معاً:
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E9E2F8;border-radius:12px;background-color:#FCF9FF;margin-bottom:18px;">
+                ${articlesRowsHtml}
+              </table>
+
+              <div style="margin:0 0 18px;text-align:right;">
+                <a href="${previewUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 20px;background-color:#6D28D9;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:11px;margin-left:8px;margin-bottom:8px;">
+                  فتح استوديو المعاينة وإضافة الـ GIFs ←
+                </a>
+                <a href="${blogUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 16px;background-color:#E6F7FA;border:1px solid #99E2EE;color:#0B5563;font-size:13.5px;font-weight:700;text-decoration:none;border-radius:11px;margin-bottom:8px;">
+                  تصفّح المقالات في الموقع
+                </a>
+              </div>
+
+              <div style="padding:14px 16px;border-radius:12px;background-color:#FFF4EB;border:1px solid #FDBA74;">
+                ${autoNoteHtml}
+              </div>
+
+              <p style="margin:16px 0 0;font-size:12.5px;color:#62587D;line-height:1.7;">
+                إدارة الجدول والإعدادات في أي وقت من <a href="${ownerUrl}" target="_blank" rel="noopener noreferrer" style="color:#6D28D9;font-weight:700;">لوحة المدير</a>.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function sendOwnerGifReminderEmail({
+  recipientOverride = null,
+  baseOrigin = 'https://accessibility-game.up.railway.app',
+  isTest = false,
+} = {}) {
+  if (!hasEmailProvider) {
+    throw new Error('مزوّد الإرسال (Brevo) غير مربوط حالياً.');
+  }
+  const owner = recipientOverride || getPrimaryOwnerRecipient();
+  if (!owner || !owner.email) {
+    throw new Error('لم يتم العثور على بريد صاحبة الموقع.');
+  }
+  if (getRemainingDailyQuota() <= 0) {
+    throw new Error(`استُنفدت حصة الإرسال اليومية (${NEWSLETTER_DAILY_LIMIT} رسالة/يوم).`);
+  }
+
+  const articles = getDigestArticlesForIssue(loadBlogArticles());
+  const savedGifs = loadSavedSectionGifs();
+  const issueNumber = getNextNewsletterIssueNumber();
+  const subRow = db
+    .prepare("SELECT COUNT(*) AS c FROM users WHERE newsletter_opt_in = 1 AND email != ''")
+    .get();
+  const subscribersCount = Number(subRow?.c || 0);
+  const autoSendEnabled = isAutoNewsletterEnabled();
+  const subject = `${isTest ? '[تجربة] ' : ''}⏰ تذكير إضافة الـ GIFs — نشرة أخبار الوصولية الرقمية # ${issueNumber} تُرسل غداً الخميس 9:00 ص`;
+
+  const html = buildGifReminderEmailHtml({
+    ownerName: owner.name || 'ميمونة',
+    issueNumber,
+    articles,
+    savedGifs,
+    subscribersCount,
+    autoSendEnabled,
+    baseOrigin,
+    isTest,
+  });
+
+  await sendEmailViaProvider({
+    to: owner.email,
+    toName: owner.name || owner.email,
+    subject,
+    html,
+  });
+  recordDailyEmailSend(isTest ? 'reminder_test' : 'reminder');
+
+  return {
+    ok: true,
+    subject,
+    issueNumber,
+    articlesCount: articles.length,
+    subscribersCount,
+    provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
+  };
+}
+
+async function launchNewsletterIssue({
+  customTitle = '',
+  baseOrigin = 'https://accessibility-game.up.railway.app',
+  trigger = 'manual',
+} = {}) {
+  const existingActive = getNewsletterQueueSummary().activeCampaign;
+  if (existingActive) {
+    return {
+      ok: false,
+      statusCode: 409,
+      error: `يوجد حالياً عدد قيد الإرسال التراكمي («${existingActive.subject}»: تم إرسال ${existingActive.sentCount} من ${existingActive.totalRecipients}، متبقي ${existingActive.pendingCount}). سيُكمله الخادم تلقائياً بمعدل ${NEWSLETTER_DAILY_LIMIT} مشترك يومياً.`,
+    };
+  }
+
+  const subscribers = db
+    .prepare(
+      `SELECT id, name, email, newsletter_token
+       FROM users
+       WHERE newsletter_opt_in = 1 AND email != ''
+       ORDER BY id ASC`
+    )
+    .all();
+
+  if (subscribers.length === 0) {
+    return { ok: false, statusCode: 400, error: 'لا يوجد مشتركون مفعّلون حالياً.' };
+  }
+
+  const articles = getDigestArticlesForIssue(loadBlogArticles());
+  const issueNumber = getNextNewsletterIssueNumber();
+  const cleanTitle = String(customTitle || '').trim().slice(0, 160);
+  const subject = composeNewsletterSubject(issueNumber, cleanTitle);
+
+  const issueInsert = db
+    .prepare(
+      `INSERT INTO newsletter_issues
+         (subject, custom_title, recipients_count, total_recipients, status, articles_json, base_origin)
+       VALUES (?, ?, 0, ?, 'sending', ?, ?)`
+    )
+    .run(subject, cleanTitle, subscribers.length, JSON.stringify(articles), baseOrigin);
+
+  const createdIssueNumber = Number(issueInsert.lastInsertRowid || issueNumber);
+  const enqueueStmt = db.prepare(
+    "INSERT OR IGNORE INTO newsletter_send_queue (issue_number, user_id, status) VALUES (?, ?, 'pending')"
+  );
+  for (const sub of subscribers) {
+    enqueueStmt.run(createdIssueNumber, sub.id);
+  }
+
+  const dispatchStmt = db.prepare(
+    'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
+  );
+  for (const art of articles) {
+    if (art && art.slug) dispatchStmt.run(art.slug, subscribers.length);
+  }
+
+  const riyadh = getRiyadhNowParts();
+  recordScheduleEvent(
+    riyadh.weekKey,
+    trigger === 'auto' ? 'auto_send' : 'manual_send',
+    'started',
+    `issue #${createdIssueNumber} (${subscribers.length} subscribers)`
+  );
+
+  const batchResult = await processNewsletterSendQueue();
+  const nextIssueNumber = getNextNewsletterIssueNumber();
+
+  return {
+    ok: batchResult.sentCount > 0 || batchResult.remainingPending > 0,
+    statusCode: 200,
+    subject,
+    issueNumber: createdIssueNumber,
+    nextIssueNumber,
+    sentCount: batchResult.sentCount,
+    failedCount: batchResult.failedCount,
+    remainingPending: batchResult.remainingPending,
+    dailyLimit: NEWSLETTER_DAILY_LIMIT,
+    totalSubscribers: subscribers.length,
+    provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
+  };
+}
+
+let isCheckingWeeklySchedule = false;
+
+async function checkAndRunWeeklyNewsletterSchedule() {
+  if (!hasEmailProvider || isCheckingWeeklySchedule) return;
+  isCheckingWeeklySchedule = true;
+  try {
+    const riyadh = getRiyadhNowParts();
+    const baseOrigin = 'https://accessibility-game.up.railway.app';
+
+    /* 1) الأربعاء 9:00 صباحاً بتوقيت السعودية: إرسال تذكير إضافة الـ GIFs قبل الإرسال بـ 24 ساعة */
+    if (
+      riyadh.dow === 3 &&
+      riyadh.hour >= 9 &&
+      !hasScheduleEvent(riyadh.weekKey, 'gif_reminder') &&
+      !hasScheduleEvent(riyadh.weekKey, 'manual_send') &&
+      !hasScheduleEvent(riyadh.weekKey, 'auto_send')
+    ) {
+      const unsentCount = countUnsentBlogArticles();
+      if (unsentCount > 0) {
+        const res = await sendOwnerGifReminderEmail({ baseOrigin, isTest: false });
+        recordScheduleEvent(
+          riyadh.weekKey,
+          'gif_reminder',
+          'sent',
+          `issue #${res.issueNumber} (${res.articlesCount} articles)`
+        );
+        console.log(`✓ أُرسل تذكير إضافة الـ GIFs للأربعاء (${riyadh.weekKey}) للعدد #${res.issueNumber}.`);
+      }
+    }
+
+    /* 2) الخميس 9:00 صباحاً بتوقيت السعودية: إرسال النشرة تلقائياً بعد مرور 24 ساعة من التذكير */
+    if (
+      riyadh.dow === 4 &&
+      riyadh.hour >= 9 &&
+      isAutoNewsletterEnabled() &&
+      !hasScheduleEvent(riyadh.weekKey, 'auto_send') &&
+      !hasScheduleEvent(riyadh.weekKey, 'manual_send')
+    ) {
+      const unsentCount = countUnsentBlogArticles();
+      if (unsentCount > 0) {
+        const launched = await launchNewsletterIssue({
+          customTitle: '',
+          baseOrigin,
+          trigger: 'auto',
+        });
+        if (launched.ok) {
+          console.log(
+            `✓ بدأ الإرسال الأسبوعي التلقائي للعدد #${launched.issueNumber} (${launched.sentCount}/${launched.totalSubscribers} مشترك، متبقي ${launched.remainingPending}).`
+          );
+        } else {
+          console.warn(`تعذّر الإرسال الأسبوعي التلقائي للخميس (${riyadh.weekKey}): ${launched.error}`);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('خطأ في فحص الجدول الأسبوعي للنشرة:', err.message);
+  } finally {
+    isCheckingWeeklySchedule = false;
   }
 }
 
@@ -3108,6 +3667,48 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (pathname === '/api/owner/newsletter/send-reminder-test' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      if (!hasEmailProvider) {
+        return sendJson(res, 400, {
+          error: 'مزوّد الإرسال (Brevo) غير مربوط بعد — أضيفي BREVO_API_KEY و NEWSLETTER_FROM_EMAIL في Railway.',
+        });
+      }
+      try {
+        const result = await sendOwnerGifReminderEmail({
+          recipientOverride: { email: sessionUser.email, name: sessionUser.name },
+          baseOrigin: origin || 'https://accessibility-game.up.railway.app',
+          isTest: true,
+        });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, 502, {
+          error: `فشل إرسال التذكير التجريبي: ${err.message}`,
+        });
+      }
+    }
+
+    if (pathname === '/api/owner/newsletter/schedule-toggle' && req.method === 'POST') {
+      const sessionUser = getSessionUser(req);
+      if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
+      if (!isOwnerUser(sessionUser)) return sendJson(res, 403, { error: 'وصول غير مصرّح.' });
+      let body = {};
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'طلب غير صالح.' });
+      }
+      const nextEnabled = body.enabled !== false && body.enabled !== '0';
+      setNewsletterSetting('auto_send_enabled', nextEnabled ? '1' : '0');
+      return sendJson(res, 200, {
+        ok: true,
+        autoSendEnabled: isAutoNewsletterEnabled(),
+        schedule: getNewsletterScheduleStatus(),
+      });
+    }
+
     if (pathname === '/api/owner/newsletter/send-all' && req.method === 'POST') {
       const sessionUser = getSessionUser(req);
       if (!sessionUser) return sendJson(res, 401, { error: 'يرجى تسجيل الدخول أولاً.' });
@@ -3128,72 +3729,25 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'يتطلب الإرسال تأكيداً صريحاً من المدير.' });
       }
 
-      const existingActive = getNewsletterQueueSummary().activeCampaign;
-      if (existingActive) {
-        return sendJson(res, 409, {
-          error: `يوجد حالياً عدد قيد الإرسال التراكمي («${existingActive.subject}»: تم إرسال ${existingActive.sentCount} من ${existingActive.totalRecipients}، متبقي ${existingActive.pendingCount}). سيُكمله الخادم تلقائياً بمعدل ${NEWSLETTER_DAILY_LIMIT} مشترك يومياً.`,
-        });
+      const launched = await launchNewsletterIssue({
+        customTitle: typeof body.customTitle === 'string' ? body.customTitle : '',
+        baseOrigin: origin || 'https://accessibility-game.up.railway.app',
+        trigger: 'manual',
+      });
+      if (!launched.ok && launched.statusCode && launched.statusCode !== 200) {
+        return sendJson(res, launched.statusCode, { error: launched.error });
       }
-
-      const subscribers = db
-        .prepare(
-          `SELECT id, name, email, newsletter_token
-           FROM users
-           WHERE newsletter_opt_in = 1 AND email != ''
-           ORDER BY id ASC`
-        )
-        .all();
-
-      if (subscribers.length === 0) {
-        return sendJson(res, 400, { error: 'لا يوجد مشتركون مفعّلون حالياً.' });
-      }
-
-      const articles = getDigestArticlesForIssue(loadBlogArticles());
-      const baseOrigin = origin || 'https://accessibility-game.up.railway.app';
-      const issueNumber = getNextNewsletterIssueNumber();
-      const customTitle =
-        typeof body.customTitle === 'string' ? body.customTitle.trim().slice(0, 160) : '';
-      const subject = composeNewsletterSubject(issueNumber, customTitle);
-
-      /* حفظ العدد وجدولة جميع المشتركين في قائمة الإرسال اليومي (300/يوم) */
-      const issueInsert = db
-        .prepare(
-          `INSERT INTO newsletter_issues
-             (subject, custom_title, recipients_count, total_recipients, status, articles_json, base_origin)
-           VALUES (?, ?, 0, ?, 'sending', ?, ?)`
-        )
-        .run(subject, customTitle, subscribers.length, JSON.stringify(articles), baseOrigin);
-
-      const createdIssueNumber = Number(issueInsert.lastInsertRowid || issueNumber);
-      const enqueueStmt = db.prepare(
-        "INSERT OR IGNORE INTO newsletter_send_queue (issue_number, user_id, status) VALUES (?, ?, 'pending')"
-      );
-      for (const sub of subscribers) {
-        enqueueStmt.run(createdIssueNumber, sub.id);
-      }
-
-      const dispatchStmt = db.prepare(
-        'INSERT OR IGNORE INTO newsletter_dispatches (slug, recipients_count) VALUES (?, ?)'
-      );
-      for (const art of articles) {
-        if (art && art.slug) dispatchStmt.run(art.slug, subscribers.length);
-      }
-
-      /* تنفيذ دفعة اليوم فوراً (حتى الحد اليومي المتبقي من الـ 300) */
-      const batchResult = await processNewsletterSendQueue();
-      const nextIssueNumber = getNextNewsletterIssueNumber();
-
       return sendJson(res, 200, {
-        ok: batchResult.sentCount > 0 || batchResult.remainingPending > 0,
-        subject,
-        issueNumber: createdIssueNumber,
-        nextIssueNumber,
-        sentCount: batchResult.sentCount,
-        failedCount: batchResult.failedCount,
-        remainingPending: batchResult.remainingPending,
-        dailyLimit: NEWSLETTER_DAILY_LIMIT,
-        totalSubscribers: subscribers.length,
-        provider: BREVO_API_KEY ? 'Brevo' : 'Resend',
+        ok: launched.ok,
+        subject: launched.subject,
+        issueNumber: launched.issueNumber,
+        nextIssueNumber: launched.nextIssueNumber,
+        sentCount: launched.sentCount,
+        failedCount: launched.failedCount,
+        remainingPending: launched.remainingPending,
+        dailyLimit: launched.dailyLimit,
+        totalSubscribers: launched.totalSubscribers,
+        provider: launched.provider,
       });
     }
 
@@ -3718,16 +4272,20 @@ server.listen(PORT, HOST, () => {
   console.log(`Persistent storage directory: ${DATA_DIR}`);
   console.log(`OAuth providers configured -> Google: ${hasGoogleAuth}, LinkedIn: ${hasLinkedInAuth}`);
   console.log(
-    `Newsletter manual approval required | Daily batch cap: ${NEWSLETTER_DAILY_LIMIT > 0 ? `${NEWSLETTER_DAILY_LIMIT}/day` : 'unlimited'}`
+    `Newsletter weekly schedule -> Reminder: Wed 09:00 Riyadh | Auto-send: Thu 09:00 Riyadh (${isAutoNewsletterEnabled() ? 'enabled' : 'paused'}) | Daily batch cap: ${NEWSLETTER_DAILY_LIMIT > 0 ? `${NEWSLETTER_DAILY_LIMIT}/day` : 'unlimited'}`
   );
 
-  /* استكمال الدفعات اليومية (300 مشترك/يوم) تلقائياً للأعداد المعتمدة مسبقاً فقط */
+  /* استكمال الدفعات اليومية (300 مشترك/يوم) + فحص الجدول الأسبوعي (تذكير الأربعاء 9 ص + إرسال الخميس 9 ص بتوقيت السعودية) */
   if (hasEmailProvider) {
     setTimeout(() => {
       processNewsletterSendQueue().catch(() => {});
+      checkAndRunWeeklyNewsletterSchedule().catch(() => {});
     }, 15_000);
     setInterval(() => {
       processNewsletterSendQueue().catch(() => {});
     }, 15 * 60 * 1000);
+    setInterval(() => {
+      checkAndRunWeeklyNewsletterSchedule().catch(() => {});
+    }, 10 * 60 * 1000);
   }
 });

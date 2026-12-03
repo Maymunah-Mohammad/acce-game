@@ -819,6 +819,20 @@ export function buildOwnerDashboardHtml({ user }) {
           '</div>';
       }
 
+      var sched = q.schedule || { autoSendEnabled: true, unsentArticlesCount: 0 };
+      var schedEnabled = sched.autoSendEnabled !== false;
+      var scheduleCardHtml =
+        '<div class="card" style="border-color:' + (schedEnabled ? '#99E2EE' : '#FDBA74') + ';background:' + (schedEnabled ? '#F5FCFD' : '#FFF8F1') + '">' +
+          '<div class="card-head"><div><h2>الجدول الأسبوعي للتذكير والإرسال التلقائي</h2>' +
+          '<p class="card-sub">تذكير إضافة الـ GIFs على بريدك: <strong>كل أربعاء الساعة 9:00 صباحاً</strong> • الإرسال التلقائي للمشتركين: <strong>كل خميس الساعة 9:00 صباحاً</strong> (بتوقيت السعودية) • المقالات الجديدة الجاهزة حالياً: <strong>' + (sched.unsentArticlesCount || 0) + '</strong>.</p></div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+            '<span class="pill ' + (schedEnabled ? 'pill-sky' : 'pill-peach') + '">' + (schedEnabled ? 'مفعّل ✓' : 'متوقف مؤقتاً') + '</span>' +
+            '<button type="button" class="btn btn-sky" id="owner-reminder-test-btn">إرسال تذكير الـ GIFs لبريدي الآن</button>' +
+            '<button type="button" class="btn" id="owner-schedule-toggle-btn" data-enabled="' + (schedEnabled ? '1' : '0') + '">' + (schedEnabled ? 'إيقاف التلقائي مؤقتاً' : 'تفعيل الإرسال التلقائي') + '</button>' +
+          '</div></div>' +
+          '<p id="owner-schedule-status" role="status" style="margin:6px 0 0;font-weight:700;color:#0E8A9E" hidden></p>' +
+        '</div>';
+
       document.getElementById('panel-newsletter').innerHTML =
         '<div class="kpi-grid">' +
           '<div class="kpi"><span class="kpi-label">المشتركون في النشرة البريدية</span><strong class="kpi-val">' + nl.subscribersCount + '</strong><span class="kpi-sub">من أصل ' + c.registeredUsers + ' مستخدم مسجّل (' + nl.optInRatePct + '%)</span></div>' +
@@ -826,6 +840,7 @@ export function buildOwnerDashboardHtml({ user }) {
           '<div class="kpi"><span class="kpi-label">إجمالي تقييمات الأعداد</span><strong class="kpi-val">' + nl.totalRatings + '</strong><span class="kpi-sub">عبر ' + nl.issues.length + ' عدد/أعداد</span></div>' +
           '<div class="kpi"><span class="kpi-label">توزيع المشتركين حسب المنصة</span><strong class="kpi-val">' + nl.subscribersByProvider.google + ' / ' + nl.subscribersByProvider.linkedin + '</strong><span class="kpi-sub">Google / LinkedIn (الإيميلات محفوظة بالخادم فقط)</span></div>' +
         '</div>' +
+        scheduleCardHtml +
         queueStatusHtml +
         '<div class="card">' +
           '<div class="card-head"><div><h2>تقييمات كل عدد من النشرة البريدية</h2><p class="card-sub">التقييمات الثلاثية + الملاحظات النصية المرسلة من القرّاء. تُرسل النشرة مباشرة من الخادم بمعدل ' + (q.dailyLimit > 0 ? q.dailyLimit + ' مشترك/يوم' : 'إرسال كامل') + ' دون تصدير أو كشف إيميلات المشتركين.</p></div>' +
@@ -870,6 +885,71 @@ export function buildOwnerDashboardHtml({ user }) {
         '</div>';
 
       /* ربط أزرار حذف الحساب في تبويب سجل اللاعبين */
+      var ownerReminderBtn = document.getElementById('owner-reminder-test-btn');
+      var ownerSchedToggleBtn = document.getElementById('owner-schedule-toggle-btn');
+      var ownerSchedStatus = document.getElementById('owner-schedule-status');
+      if (ownerReminderBtn) {
+        ownerReminderBtn.addEventListener('click', async function(){
+          ownerReminderBtn.disabled = true;
+          if (ownerSchedStatus) {
+            ownerSchedStatus.textContent = 'جارٍ إرسال رسالة تذكير إضافة الـ GIFs إلى بريدك...';
+            ownerSchedStatus.style.color = '#6D28D9';
+            ownerSchedStatus.hidden = false;
+          }
+          try {
+            var rRes = await fetch('/api/owner/newsletter/send-reminder-test', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}'
+            });
+            var rOut = await rRes.json().catch(function(){ return {}; });
+            if (ownerSchedStatus) {
+              ownerSchedStatus.textContent = rRes.ok && rOut.ok
+                ? 'تم إرسال تذكير الـ GIFs التجريبي إلى بريدك بنجاح ✓'
+                : (rOut.error || 'تعذّر إرسال التذكير.');
+              ownerSchedStatus.style.color = rRes.ok && rOut.ok ? '#0E8A9E' : '#BE185D';
+              ownerSchedStatus.hidden = false;
+            }
+          } catch (e) {
+            if (ownerSchedStatus) {
+              ownerSchedStatus.textContent = 'تعذّر الاتصال بالخادم لإرسال التذكير.';
+              ownerSchedStatus.style.color = '#BE185D';
+              ownerSchedStatus.hidden = false;
+            }
+          }
+          ownerReminderBtn.disabled = false;
+        });
+      }
+      if (ownerSchedToggleBtn) {
+        ownerSchedToggleBtn.addEventListener('click', async function(){
+          var isOn = ownerSchedToggleBtn.getAttribute('data-enabled') === '1';
+          ownerSchedToggleBtn.disabled = true;
+          try {
+            var tRes = await fetch('/api/owner/newsletter/schedule-toggle', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ enabled: !isOn })
+            });
+            var tOut = await tRes.json().catch(function(){ return {}; });
+            if (tRes.ok && tOut.ok) {
+              window.location.reload();
+              return;
+            }
+            if (ownerSchedStatus) {
+              ownerSchedStatus.textContent = tOut.error || 'تعذّر تحديث حالة الجدول.';
+              ownerSchedStatus.style.color = '#BE185D';
+              ownerSchedStatus.hidden = false;
+            }
+          } catch (e) {
+            if (ownerSchedStatus) {
+              ownerSchedStatus.textContent = 'تعذّر الاتصال بالخادم.';
+              ownerSchedStatus.style.color = '#BE185D';
+              ownerSchedStatus.hidden = false;
+            }
+          }
+          ownerSchedToggleBtn.disabled = false;
+        });
+      }
       document.querySelectorAll('[data-delete-user-id]').forEach(function(btn){
         btn.addEventListener('click', async function(){
           var uid = Number(btn.getAttribute('data-delete-user-id'));
