@@ -35,6 +35,15 @@ if (RUNTIME_DATA_DIR) {
 
 const API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const MODEL = (process.env.GEMINI_MODEL || 'gemini-4-hydrogen').trim();
+const MODEL_FALLBACK_CHAIN = Array.from(
+  new Set([
+    MODEL,
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash-lite',
+  ])
+);
+let activeModelIndex = 0;
 const IS_DRY_RUN = process.argv.includes('--dry-run');
 const IS_CHECK_FEEDS = process.argv.includes('--check-feeds');
 const countArg = process.argv.find((arg) => arg.startsWith('--count='));
@@ -750,55 +759,85 @@ ${existingTitles}
 المطلوب:
 1. افحص أولاً هل هذا المصدر علمي/تقني خالص في الوصولية الرقمية ومتوافق 100% مع السياسة التحريرية الشرعية أم لا.
 2. إذا لم يكن متوافقاً أو كان مكرراً بوضوح مع مقال سابق، أرجع "approved": false مع ذكر السبب في "rejectReason".
-3. إذا كان متوافقاً، اكتب مقالاً عربياً بسيطاً وواضحاً بمستوى قرائية عمر 12 سنة (جمل قصيرة، كلمات يومية مألوفة، بدون تعقيد أكاديمي) يلخّص أحدث ما جاء في هذا المصدر مع شرح الفائدة العملية، واربط الخلاصة (takeawayText) بأحد محاور لعبة «تحدّي الوصولية» (التنقل، التركيز، النماذج، الألوان، الطباعة، الحركة، التخطيط، الوسائط، الإيماءات، أحجام اللمس).
+3. إذا كان متوافقاً، اكتب مقالاً عربياً بسيطاً وواضحاً بمستوى قرائية عمر 12 سنة (جمل قصيرة، كلمات يومية مألوفة، بدون تعقيد أكاديمي) يلخّص أحدث ما جاء في هذا المصدر مع شرح الفائدة العملية، واربط الخلاصة (takeawayText) بأحد محاور لعبة «تحدّي الوصولية» (التنقل، التركيز، النماذج، الألوان، الطباعة، الحركة، التخطيط، الوسائط، الإيماءات، أحجام اللمس، الوصولية العربية والـ RTL، أو كتابة تجربة المستخدم UX Writing).
 `.trim();
 
   const endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-  const response = await fetchWithTimeout(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': API_KEY,
-      'Api-Revision': '2026-05-20',
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      store: false,
-      system_instruction: EDITORIAL_SYSTEM_INSTRUCTION,
-      input: userPrompt,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: ARTICLE_RESPONSE_SCHEMA,
-      },
-      generation_config: {
-        max_output_tokens: 2800,
-      },
-    }),
-  }, 60000);
+  let data = null;
+  let usedModel = MODEL_FALLBACK_CHAIN[activeModelIndex];
+  let lastErr = null;
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`فشل الاتصال بـ Gemini Interactions API (${response.status}): ${errorBody}`);
+  for (let round = 0; round < 2 && !data; round += 1) {
+    for (let offset = 0; offset < MODEL_FALLBACK_CHAIN.length; offset += 1) {
+      const idx = (activeModelIndex + offset) % MODEL_FALLBACK_CHAIN.length;
+      const modelName = MODEL_FALLBACK_CHAIN[idx];
+      const response = await fetchWithTimeout(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': API_KEY,
+          'Api-Revision': '2026-05-20',
+        },
+        body: JSON.stringify({
+          model: modelName,
+          store: false,
+          system_instruction: EDITORIAL_SYSTEM_INSTRUCTION,
+          input: userPrompt,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: ARTICLE_RESPONSE_SCHEMA,
+          },
+          generation_config: {
+            max_output_tokens: 2800,
+          },
+        }),
+      }, 60000);
+
+      if (response.ok) {
+        data = await response.json();
+        usedModel = modelName;
+        activeModelIndex = idx;
+        break;
+      }
+
+      const errorBody = await response.text();
+      lastErr = new Error(`فشل الاتصال بـ Gemini Interactions API (${response.status} — ${modelName}): ${errorBody}`);
+      if (response.status === 503 || response.status === 429 || response.status === 404) {
+        console.warn(`النموذج ${modelName} غير متاح حالياً (${response.status}) — الانتقال للنموذج البديل...`);
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      throw lastErr;
+    }
+
+    if (!data && round === 0) {
+      console.warn('جميع النماذج مزدحمة مؤقتاً — الانتظار 15 ثانية قبل إعادة المحاولة...');
+      await new Promise((r) => setTimeout(r, 15000));
+    }
   }
 
-  const data = await response.json();
+  if (!data) {
+    throw lastErr || new Error('تعذّر التوليد عبر جميع نماذج Gemini المتاحة.');
+  }
+
   const rawText = extractInteractionText(data);
   if (!rawText) {
-    throw new Error('أعاد Gemini API استجابة نصية فارغة.');
+    throw new Error(`أعاد Gemini API (${usedModel}) استجابة نصية فارغة.`);
   }
 
   const parsed = parseJsonResponse(rawText);
   if (parsed.approved !== true) {
     return {
       skipped: true,
+      usedModel,
       reason: parsed.rejectReason || 'استبعده الفلتر التحريري الذكي.',
     };
   }
 
   const existingSlugs = new Set(existingArticles.map((a) => a.slug));
   const validated = validateArticle(parsed, existingSlugs, enriched);
-  return { skipped: false, article: validated };
+  return { skipped: false, usedModel, article: validated };
 }
 
 async function main() {
@@ -855,17 +894,20 @@ async function main() {
     }
 
     try {
-      console.log(`توليد المقال (${selectedArticles.length + 1}/${TARGET_ARTICLES}) بالعربية عبر ${MODEL}...`);
+      const currentModel = MODEL_FALLBACK_CHAIN[activeModelIndex];
+      console.log(`توليد المقال (${selectedArticles.length + 1}/${TARGET_ARTICLES}) بالعربية عبر ${currentModel}...`);
       const outcome = await generateArticleFromCandidate(candidate, enriched, workingArticles);
       if (outcome.skipped) {
         console.log(`تخطّي المرشّح بعد المراجعة التحريرية: ${outcome.reason}`);
+        await new Promise((r) => setTimeout(r, 3000));
         continue;
       }
       selectedArticles.push(outcome.article);
       workingArticles.unshift(outcome.article);
-      console.log(`✓ تم اعتماد المقال (${selectedArticles.length}/${TARGET_ARTICLES}): "${outcome.article.title}" (${outcome.article.slug})`);
+      console.log(`✓ تم اعتماد المقال (${selectedArticles.length}/${TARGET_ARTICLES}) عبر ${outcome.usedModel}: "${outcome.article.title}" (${outcome.article.slug})`);
       if (selectedArticles.length < TARGET_ARTICLES) {
-        await new Promise((r) => setTimeout(r, 1500));
+        const paceMs = outcome.usedModel === 'gemini-4-hydrogen' ? 13000 : 4000;
+        await new Promise((r) => setTimeout(r, paceMs));
       }
     } catch (err) {
       console.warn(`تخطّي المرشّح بسبب خطأ في التوليد أو التحقق: ${err.message}`);
