@@ -893,55 +893,70 @@ function buildNewsletterDigestHtml({
         nl && Array.isArray(nl.sections) && nl.sections.length > 0
           ? nl.sections
           : rawBlogSections;
-      const sectionsHtml = sections
-        .map((sec, secIdx) => {
-          const fallbackBlogSec = rawBlogSections[secIdx] || {};
-          const savedEntry = savedGifs[`${articleSlug}::${secIdx}`] || null;
-          const activeGifUrl =
-            (savedEntry && savedEntry.gifUrl) || sec.gifUrl || fallbackBlogSec.gifUrl || '';
-          const activeGifAlt =
+      /* الاكتفاء بـ GIF واحد لكل مقال (الأولوية للقسم 0 مع التوافق مع أي GIF محفوظ سابقاً) */
+      let coverSecIdx = 0;
+      let coverGifUrl = '';
+      let coverGifAlt = '';
+      const candidateIndices = Array.from(
+        new Set([0, ...sections.map((_, i) => i), ...rawBlogSections.map((_, i) => i)])
+      );
+      for (const idx of candidateIndices) {
+        const savedEntry = savedGifs[`${articleSlug}::${idx}`] || null;
+        const secCandidate = sections[idx] || {};
+        const rawCandidate = rawBlogSections[idx] || {};
+        const urlCandidate =
+          (savedEntry && savedEntry.gifUrl) || secCandidate.gifUrl || rawCandidate.gifUrl || '';
+        if (/^https?:\/\//i.test(urlCandidate)) {
+          coverSecIdx = idx;
+          coverGifUrl = urlCandidate;
+          coverGifAlt =
             (savedEntry && savedEntry.gifAlt) ||
-            sec.gifAlt ||
-            fallbackBlogSec.gifAlt ||
-            sec.heading ||
-            'GIF رياكشن توضيحي';
-          const hasGif = /^https?:\/\//i.test(activeGifUrl);
-          const secKey = `${articleSlug}::${secIdx}`;
+            secCandidate.gifAlt ||
+            rawCandidate.gifAlt ||
+            displayTitle ||
+            'صورة توضيحية متحركة';
+          break;
+        }
+      }
+      const hasCoverGif = /^https?:\/\//i.test(coverGifUrl);
+      const coverSecKey = `${articleSlug}::${coverSecIdx}`;
 
-          const gifSlot = hasGif
-            ? `<div data-gif-slot="${escapeHtmlAttr(secKey)}" style="margin:12px 0 14px;text-align:center;">
-                 <img src="${escapeHtmlAttr(activeGifUrl)}" alt="${escapeHtmlAttr(activeGifAlt)}" style="max-width:420px;width:100%;height:auto;border-radius:14px;border:1px solid #E9E2F8;display:block;margin:0 auto;">
-               </div>`
-            : `<div data-gif-slot="${escapeHtmlAttr(secKey)}" style="display:none;margin:12px 0 14px;text-align:center;"></div>`;
+      const articleGifSlot = hasCoverGif
+        ? `<div data-gif-slot="${escapeHtmlAttr(coverSecKey)}" style="margin:12px 0 14px;text-align:center;">
+             <img src="${escapeHtmlAttr(coverGifUrl)}" alt="${escapeHtmlAttr(coverGifAlt)}" style="max-width:460px;width:100%;height:auto;border-radius:14px;border:1px solid #E9E2F8;display:block;margin:0 auto;">
+           </div>`
+        : `<div data-gif-slot="${escapeHtmlAttr(coverSecKey)}" style="display:none;margin:12px 0 14px;text-align:center;"></div>`;
 
-          const inlineEditorHtml = isPreview
-            ? `<div data-studio-only="1" data-inline-editor="${escapeHtmlAttr(secKey)}" data-article-slug="${escapeHtmlAttr(articleSlug)}" data-section-index="${secIdx}" data-section-heading="${escapeHtmlAttr(sec.heading || '')}" style="margin:8px 0 12px;">
-                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-                   <button type="button" data-open-picker style="padding:6px 12px;border-radius:9px;border:1px dashed #A78BFA;background:#FAF6FF;color:#5B21B6;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;">
-                     ${hasGif ? 'تغيير GIF هذا القسم' : '+ إضافة GIF رياكشن لهذا القسم'}
-                   </button>
-                   <button type="button" data-clear-gif style="display:${hasGif ? 'inline-block' : 'none'};padding:6px 11px;border-radius:9px;border:1px solid #FBCFE8;background:#FDF2F8;color:#BE185D;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
-                     حذف الـ GIF
-                   </button>
-                   <span data-save-badge style="font-size:12px;font-weight:700;color:#0E8A9E;display:none;"></span>
-                 </div>
-                 <div data-picker-drawer style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:#FAF8FF;border:1.5px solid #DDD6FE;">
-                   <div data-quick-chips style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
-                   <div style="display:flex;gap:8px;margin-bottom:8px;">
-                     <input type="search" data-search-input placeholder="ابحثي بالإنجليزية في GIPHY (مثل: wow, applause, coding, thinking)..." style="flex:1;padding:8px 11px;border-radius:9px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:13px;">
-                     <button type="button" data-search-btn style="padding:8px 15px;border-radius:9px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">بحث</button>
-                   </div>
-                   <p data-picker-status style="margin:0 0 8px;font-size:12.5px;color:#52476B;display:none;"></p>
-                   <div data-gif-grid style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:10px;"></div>
-                   <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #EAE4F7;">
-                     <input type="url" data-gif-input value="${escapeHtmlAttr(activeGifUrl)}" placeholder="أو الصقي رابط GIF مباشر (https://...gif)" style="flex:2;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:12px;direction:ltr;">
-                     <input type="text" data-alt-input value="${escapeHtmlAttr(hasGif ? activeGifAlt : '')}" placeholder="وصف بديل (Alt للوصولية)" style="flex:1;min-width:140px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:12px;">
-                     <button type="button" data-apply-manual style="padding:7px 12px;border-radius:8px;border:none;background:#0E8A9E;color:#FFFFFF;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">حفظ الرابط</button>
-                   </div>
-                 </div>
-               </div>`
-            : '';
+      const articleInlineEditorHtml = isPreview
+        ? `<div data-studio-only="1" data-inline-editor="${escapeHtmlAttr(coverSecKey)}" data-article-slug="${escapeHtmlAttr(articleSlug)}" data-section-index="${coverSecIdx}" data-section-heading="${escapeHtmlAttr(displayTitle)}" style="margin:8px 0 14px;">
+             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+               <button type="button" data-open-picker style="padding:6px 12px;border-radius:9px;border:1px dashed #A78BFA;background:#FAF6FF;color:#5B21B6;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;">
+                 ${hasCoverGif ? 'تغيير GIF المقال' : '+ إضافة GIF للمقال'}
+               </button>
+               <button type="button" data-clear-gif style="display:${hasCoverGif ? 'inline-block' : 'none'};padding:6px 11px;border-radius:9px;border:1px solid #FBCFE8;background:#FDF2F8;color:#BE185D;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
+                 حذف الـ GIF
+               </button>
+               <span data-save-badge style="font-size:12px;font-weight:700;color:#0E8A9E;display:none;"></span>
+             </div>
+             <div data-picker-drawer style="display:none;margin-top:8px;padding:12px;border-radius:12px;background:#FAF8FF;border:1.5px solid #DDD6FE;">
+               <div data-quick-chips style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
+               <div style="display:flex;gap:8px;margin-bottom:8px;">
+                 <input type="search" data-search-input placeholder="ابحثي بالإنجليزية في GIPHY (مثل: wow, applause, coding, thinking)..." style="flex:1;padding:8px 11px;border-radius:9px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:13px;">
+                 <button type="button" data-search-btn style="padding:8px 15px;border-radius:9px;border:none;background:#6D28D9;color:#FFFFFF;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">بحث</button>
+               </div>
+               <p data-picker-status style="margin:0 0 8px;font-size:12.5px;color:#52476B;display:none;"></p>
+               <div data-gif-grid style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:10px;"></div>
+               <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid #EAE4F7;">
+                 <input type="url" data-gif-input value="${escapeHtmlAttr(coverGifUrl)}" placeholder="أو الصقي رابط GIF مباشر (https://...gif)" style="flex:2;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:12px;direction:ltr;">
+                 <input type="text" data-alt-input value="${escapeHtmlAttr(hasCoverGif ? coverGifAlt : '')}" placeholder="وصف بديل (Alt للوصولية)" style="flex:1;min-width:140px;padding:7px 10px;border-radius:8px;border:1px solid #D4CBEB;background:#FFFFFF;font-family:inherit;font-size:12px;">
+                 <button type="button" data-apply-manual style="padding:7px 12px;border-radius:8px;border:none;background:#0E8A9E;color:#FFFFFF;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">حفظ الرابط</button>
+               </div>
+             </div>
+           </div>`
+        : '';
 
+      const sectionsHtml = sections
+        .map((sec) => {
           const paragraphs = Array.isArray(sec.paragraphs) ? sec.paragraphs : [];
           const paragraphsHtml = paragraphs
             .slice(0, 2)
@@ -972,8 +987,6 @@ function buildNewsletterDigestHtml({
               <h3 style="margin:0 0 8px;font-size:16px;line-height:1.45;font-weight:700;color:#2D1F4F;">
                 ${escapeHtmlAttr(sec.heading || '')}
               </h3>
-              ${gifSlot}
-              ${inlineEditorHtml}
               ${paragraphsHtml}
               ${pointsHtml}
             </div>`;
@@ -1008,6 +1021,9 @@ function buildNewsletterDigestHtml({
               <h2 style="margin:0 0 12px;font-size:20px;line-height:1.45;font-weight:700;color:#1F1638;">
                 ${escapeHtmlAttr(displayTitle)}
               </h2>
+
+              ${articleGifSlot}
+              ${articleInlineEditorHtml}
 
               ${
                 displayCalloutText
@@ -1281,7 +1297,7 @@ function buildNewsletterDigestHtml({
                var gSlot = document.querySelector('[data-gif-slot="' + secKey + '"]');
                var valid = /^https?:\\/\\//i.test(url);
                clearBtn.style.display = valid ? 'inline-block' : 'none';
-               openBtn.textContent = valid ? 'تغيير GIF هذا القسم' : '+ إضافة GIF رياكشن لهذا القسم';
+               openBtn.textContent = valid ? 'تغيير GIF المقال' : '+ إضافة GIF للمقال';
                if (gSlot) {
                  if (valid) {
                    gSlot.innerHTML = '';
@@ -2165,14 +2181,16 @@ function buildGifReminderEmailHtml({
   const articlesRowsHtml = articles
     .map((art, idx) => {
       const slug = art.slug || '';
-      const gifCount = Object.keys(savedGifs[slug] || {}).filter(
-        (k) => savedGifs[slug][k] && savedGifs[slug][k].url
-      ).length;
-      const badgeBg = gifCount > 0 ? '#E6F7FA' : '#FFF4EB';
-      const badgeBorder = gifCount > 0 ? '#99E2EE' : '#FDBA74';
-      const badgeColor = gifCount > 0 ? '#0B5563' : '#9A3412';
-      const badgeText =
-        gifCount > 0 ? `${gifCount} GIF مضافة ✓` : 'بدون GIFs بعد — بانتظار الإضافة';
+      const hasSavedGif =
+        Object.keys(savedGifs).some(
+          (k) => k.startsWith(`${slug}::`) && savedGifs[k] && /^https?:\/\//i.test(savedGifs[k].gifUrl || '')
+        ) ||
+        (Array.isArray(art.sections) &&
+          art.sections.some((s) => s && /^https?:\/\//i.test(s.gifUrl || '')));
+      const badgeBg = hasSavedGif ? '#E6F7FA' : '#FFF4EB';
+      const badgeBorder = hasSavedGif ? '#99E2EE' : '#FDBA74';
+      const badgeColor = hasSavedGif ? '#0B5563' : '#9A3412';
+      const badgeText = hasSavedGif ? 'GIF مضاف ✓' : 'بدون GIF بعد — بانتظار الإضافة';
       const articleDirectUrl = `${baseOrigin}/#blog/${encodeURIComponent(slug)}`;
 
       return `

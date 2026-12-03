@@ -1124,6 +1124,58 @@ body {
   max-width: 72ch;
 }
 
+.blog-card-gif-wrap {
+  margin-bottom: 1rem;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-page);
+}
+
+.blog-card-gif {
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+  display: block;
+}
+
+.blog-card-featured-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.85fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.blog-card-featured-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+  height: 100%;
+}
+
+.blog-card.is-featured .blog-card-gif-wrap {
+  margin-bottom: 0;
+}
+
+.blog-card.is-featured .blog-card-gif {
+  height: 230px;
+}
+
+@media (max-width: 720px) {
+  .blog-card-featured-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .blog-card.is-featured .blog-card-gif-wrap {
+    order: -1;
+  }
+
+  .blog-card.is-featured .blog-card-gif {
+    height: 195px;
+  }
+}
+
 .blog-card-footer {
   display: flex;
   align-items: center;

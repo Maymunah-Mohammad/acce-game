@@ -2904,6 +2904,30 @@
     }
   };
 
+  /* استخراج الـ GIF الواحد المخصّص للمقال (الأولوية للقسم 0 مع التوافق مع أي GIF محفوظ سابقاً) */
+  function getArticleCoverGif(article) {
+    if (!article || !Array.isArray(article.sections)) return null;
+    const sec0 = article.sections[0];
+    if (sec0 && sec0.gifUrl && isSafeHttpUrl(sec0.gifUrl)) {
+      return {
+        url: sec0.gifUrl,
+        alt: sec0.gifAlt || article.title || 'صورة توضيحية متحركة',
+        secIdx: 0,
+      };
+    }
+    for (let i = 1; i < article.sections.length; i += 1) {
+      const s = article.sections[i];
+      if (s && s.gifUrl && isSafeHttpUrl(s.gifUrl)) {
+        return {
+          url: s.gifUrl,
+          alt: s.gifAlt || article.title || 'صورة توضيحية متحركة',
+          secIdx: i,
+        };
+      }
+    }
+    return null;
+  }
+
   /* بناء قائمة مقالات المدونة وقارئ المقال */
   function renderBlogList(filter = 'all') {
     renderNewsletterBanner();
@@ -2922,28 +2946,70 @@
       const safeCategory = ['standards', 'ai', 'research'].includes(article.category)
         ? article.category
         : 'research';
+      const coverGif = getArticleCoverGif(article);
+      const isFeaturedCard = Boolean(article.featured && filter === 'all');
       const card = document.createElement('article');
-      card.className = `blog-card${article.featured && filter === 'all' ? ' is-featured' : ''}`;
-      card.innerHTML = `
-        <div>
-          <div class="blog-card-meta">
-            ${article.featured ? '<span class="blog-featured-badge">مقال مميز</span>' : ''}
-            <span class="blog-tag tag-${safeCategory}">${escapeHtml(article.categoryLabel)}</span>
-            <span class="blog-date">${escapeHtml(article.date)}</span>
+      card.className = `blog-card${isFeaturedCard ? ' is-featured' : ''}${coverGif ? ' has-gif' : ''}`;
+      const gifFigureHtml = coverGif
+        ? `<div class="blog-card-gif-wrap">
+             <img
+               src="${escapeHtml(coverGif.url)}"
+               alt=""
+               class="blog-card-gif"
+               loading="lazy"
+             >
+           </div>`
+        : '';
+
+      if (isFeaturedCard && coverGif) {
+        card.innerHTML = `
+          <div class="blog-card-featured-grid">
+            <div class="blog-card-featured-body">
+              <div>
+                <div class="blog-card-meta">
+                  <span class="blog-featured-badge">مقال مميز</span>
+                  <span class="blog-tag tag-${safeCategory}">${escapeHtml(article.categoryLabel)}</span>
+                  <span class="blog-date">${escapeHtml(article.date)}</span>
+                </div>
+                <h2 class="blog-card-title">${escapeHtml(article.title)}</h2>
+                <p class="blog-card-excerpt">${escapeHtml(article.excerpt)}</p>
+              </div>
+              <div class="blog-card-footer">
+                <span class="blog-read-time">${escapeHtml(article.readTime)}</span>
+                <button type="button" class="blog-read-btn" data-article-slug="${escapeHtml(article.slug)}">
+                  <span>اقرأ المقال</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            ${gifFigureHtml}
           </div>
-          <h2 class="blog-card-title">${escapeHtml(article.title)}</h2>
-          <p class="blog-card-excerpt">${escapeHtml(article.excerpt)}</p>
-        </div>
-        <div class="blog-card-footer">
-          <span class="blog-read-time">${escapeHtml(article.readTime)}</span>
-          <button type="button" class="blog-read-btn" data-article-slug="${escapeHtml(article.slug)}">
-            <span>اقرأ المقال</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
-        </div>
-      `;
+        `;
+      } else {
+        card.innerHTML = `
+          <div>
+            ${gifFigureHtml}
+            <div class="blog-card-meta">
+              ${article.featured ? '<span class="blog-featured-badge">مقال مميز</span>' : ''}
+              <span class="blog-tag tag-${safeCategory}">${escapeHtml(article.categoryLabel)}</span>
+              <span class="blog-date">${escapeHtml(article.date)}</span>
+            </div>
+            <h2 class="blog-card-title">${escapeHtml(article.title)}</h2>
+            <p class="blog-card-excerpt">${escapeHtml(article.excerpt)}</p>
+          </div>
+          <div class="blog-card-footer">
+            <span class="blog-read-time">${escapeHtml(article.readTime)}</span>
+            <button type="button" class="blog-read-btn" data-article-slug="${escapeHtml(article.slug)}">
+              <span>اقرأ المقال</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        `;
+      }
 
       const readBtn = card.querySelector('.blog-read-btn');
       readBtn.addEventListener('click', () => {
@@ -2974,52 +3040,56 @@
       : 'research';
     const isAdminEditor = Boolean(currentUser && currentUser.isAdmin);
 
+    const coverGif = getArticleCoverGif(article);
+    const activeGifSecIdx = coverGif ? coverGif.secIdx : 0;
+    const hasArticleGif = Boolean(coverGif);
+    const articleGifUrl = coverGif ? coverGif.url : '';
+    const articleGifAlt = coverGif ? coverGif.alt : article.title || 'صورة توضيحية متحركة';
+
     const adminBannerHtml = isAdminEditor
-      ? `<div class="blog-admin-gif-banner" role="region" aria-label="أدوات المدير لإضافة الـ GIFs">
+      ? `<div class="blog-admin-gif-banner" role="region" aria-label="أدوات المدير لإضافة الـ GIF">
            <div>
              <strong>وضع المدير مفعّل:</strong>
-             أي GIF تضيفينه داخل أقسام هذا المقال يُحفظ فوراً ويظهر للجميع في الموقع وفي النشرة البريدية معاً.
+             اختر GIF واحداً لهذا المقال ليُحفظ فوراً ويظهر في مربع المقال بصفحة المقالات، وفي صفحة القراءة، وفي النشرة البريدية معاً.
            </div>
            <a href="/api/newsletter/preview" class="blog-admin-preview-link">معاينة النشرة البريدية ←</a>
          </div>`
       : '';
 
+    const articleHeroGifHtml = `<figure class="article-section-gif article-cover-gif" data-blog-gif-slot="${activeGifSecIdx}"${hasArticleGif ? '' : ' hidden'}>
+      ${hasArticleGif ? `<img src="${escapeHtml(articleGifUrl)}" alt="${escapeHtml(articleGifAlt)}" loading="lazy">` : ''}
+    </figure>`;
+
+    const articleAdminGifEditorHtml = isAdminEditor
+      ? `<div class="blog-gif-editor" data-blog-gif-editor="${activeGifSecIdx}" data-section-heading="${escapeHtml(article.title || '')}">
+           <div class="blog-gif-editor-bar">
+             <button type="button" class="blog-gif-toggle-btn" data-open-picker>
+               ${hasArticleGif ? 'تغيير GIF المقال' : '+ إضافة GIF للمقال'}
+             </button>
+             <button type="button" class="blog-gif-clear-btn" data-clear-gif${hasArticleGif ? '' : ' hidden'}>
+               حذف الـ GIF
+             </button>
+             <span class="blog-gif-save-badge" data-save-badge role="status" aria-live="polite" hidden></span>
+           </div>
+           <div class="blog-gif-drawer" data-picker-drawer hidden>
+             <div class="blog-gif-chips" data-quick-chips></div>
+             <div class="blog-gif-search-row">
+               <input type="search" class="blog-gif-search-input" data-search-input placeholder="ابحثي بالإنجليزية في GIPHY (مثل: wow, applause, coding, thinking)..." aria-label="البحث عن GIF في GIPHY">
+               <button type="button" class="blog-gif-search-btn" data-search-btn>بحث</button>
+             </div>
+             <p class="blog-gif-status" data-picker-status role="status" hidden></p>
+             <div class="blog-gif-grid" data-gif-grid></div>
+             <div class="blog-gif-manual-row">
+               <input type="url" class="blog-gif-url-input" data-gif-input value="${escapeHtml(articleGifUrl)}" placeholder="أو الصقي رابط GIF مباشر (https://...gif)" aria-label="رابط GIF مباشر">
+               <input type="text" class="blog-gif-alt-input" data-alt-input value="${escapeHtml(hasArticleGif ? articleGifAlt : '')}" placeholder="وصف بديل (Alt للوصولية)" aria-label="وصف بديل للصورة">
+               <button type="button" class="blog-gif-apply-btn" data-apply-manual>حفظ الرابط</button>
+             </div>
+           </div>
+         </div>`
+      : '';
+
     const sectionsHtml = (article.sections || [])
-      .map((section, secIdx) => {
-        const hasGif = Boolean(section.gifUrl && isSafeHttpUrl(section.gifUrl));
-        const gifAlt = section.gifAlt || section.heading || 'صورة توضيحية متحركة';
-        const gifHtml = `<figure class="article-section-gif" data-blog-gif-slot="${secIdx}"${hasGif ? '' : ' hidden'}>
-          ${hasGif ? `<img src="${escapeHtml(section.gifUrl)}" alt="${escapeHtml(gifAlt)}" loading="lazy">` : ''}
-        </figure>`;
-
-        const adminEditorHtml = isAdminEditor
-          ? `<div class="blog-gif-editor" data-blog-gif-editor="${secIdx}" data-section-heading="${escapeHtml(section.heading || '')}">
-               <div class="blog-gif-editor-bar">
-                 <button type="button" class="blog-gif-toggle-btn" data-open-picker>
-                   ${hasGif ? 'تغيير GIF هذا القسم' : '+ إضافة GIF لهذا القسم'}
-                 </button>
-                 <button type="button" class="blog-gif-clear-btn" data-clear-gif${hasGif ? '' : ' hidden'}>
-                   حذف الـ GIF
-                 </button>
-                 <span class="blog-gif-save-badge" data-save-badge role="status" aria-live="polite" hidden></span>
-               </div>
-               <div class="blog-gif-drawer" data-picker-drawer hidden>
-                 <div class="blog-gif-chips" data-quick-chips></div>
-                 <div class="blog-gif-search-row">
-                   <input type="search" class="blog-gif-search-input" data-search-input placeholder="ابحثي بالإنجليزية في GIPHY (مثل: wow, applause, coding, thinking)..." aria-label="البحث عن GIF في GIPHY">
-                   <button type="button" class="blog-gif-search-btn" data-search-btn>بحث</button>
-                 </div>
-                 <p class="blog-gif-status" data-picker-status role="status" hidden></p>
-                 <div class="blog-gif-grid" data-gif-grid></div>
-                 <div class="blog-gif-manual-row">
-                   <input type="url" class="blog-gif-url-input" data-gif-input value="${escapeHtml(hasGif ? section.gifUrl : '')}" placeholder="أو الصقي رابط GIF مباشر (https://...gif)" aria-label="رابط GIF مباشر">
-                   <input type="text" class="blog-gif-alt-input" data-alt-input value="${escapeHtml(hasGif ? gifAlt : '')}" placeholder="وصف بديل (Alt للوصولية)" aria-label="وصف بديل للصورة">
-                   <button type="button" class="blog-gif-apply-btn" data-apply-manual>حفظ الرابط</button>
-                 </div>
-               </div>
-             </div>`
-          : '';
-
+      .map((section) => {
         const paragraphsHtml = (section.paragraphs || [])
           .map((p) => `<p>${escapeHtml(p)}</p>`)
           .join('');
@@ -3034,8 +3104,6 @@
         return `
           <section class="article-section">
             <h2>${escapeHtml(section.heading)}</h2>
-            ${gifHtml}
-            ${adminEditorHtml}
             ${paragraphsHtml}
             ${pointsHtml}
           </section>
@@ -3079,6 +3147,8 @@
       </div>
       <h1 class="article-title">${escapeHtml(article.title)}</h1>
       <p class="article-lead">${escapeHtml(article.excerpt)}</p>
+      ${articleHeroGifHtml}
+      ${articleAdminGifEditorHtml}
       <div class="article-callout">
         <strong>${escapeHtml(article.calloutTitle)}</strong>
         <p>${escapeHtml(article.calloutText)}</p>
@@ -3164,9 +3234,10 @@
             article.sections[secIdx].gifUrl = gifUrl;
             article.sections[secIdx].gifAlt = gifAlt;
           }
+          renderBlogList(activeBlogFilter);
           if (badgeEl) {
             badgeEl.textContent = gifUrl
-              ? 'تم الحفظ في المقال والنشرة ✓'
+              ? 'تم الحفظ في بطاقة المقال والقراءة والنشرة ✓'
               : 'تم حذف الـ GIF ✓';
             badgeEl.classList.remove('is-error');
             badgeEl.hidden = false;
@@ -3246,7 +3317,7 @@
         const valid = Boolean(url && isSafeHttpUrl(url));
         if (clearBtn) clearBtn.hidden = !valid;
         if (openBtn) {
-          openBtn.textContent = valid ? 'تغيير GIF هذا القسم' : '+ إضافة GIF لهذا القسم';
+          openBtn.textContent = valid ? 'تغيير GIF المقال' : '+ إضافة GIF للمقال';
         }
         if (slotEl) {
           if (valid) {
