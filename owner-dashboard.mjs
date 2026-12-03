@@ -824,7 +824,7 @@ export function buildOwnerDashboardHtml({ user }) {
       var scheduleCardHtml =
         '<div class="card" style="border-color:' + (schedEnabled ? '#99E2EE' : '#FDBA74') + ';background:' + (schedEnabled ? '#F5FCFD' : '#FFF8F1') + '">' +
           '<div class="card-head"><div><h2>الجدول الأسبوعي للتذكير والإرسال التلقائي</h2>' +
-          '<p class="card-sub">تذكير إضافة الـ GIFs على بريدك: <strong>كل أربعاء الساعة 9:00 صباحاً</strong> • الإرسال التلقائي للمشتركين: <strong>كل خميس الساعة 9:00 صباحاً</strong> (بتوقيت السعودية) • المقالات الجديدة الجاهزة حالياً: <strong>' + (sched.unsentArticlesCount || 0) + '</strong>.</p></div>' +
+          '<p class="card-sub">تذكير إضافة الـ GIFs على بريدك: <strong>كل أحد الساعة 9:30 صباحاً</strong> (بعد نزول المقالات الجديدة) • الإرسال التلقائي للمشتركين: <strong>كل خميس الساعة 9:00 صباحاً</strong> (بتوقيت السعودية) • المقالات الجديدة الجاهزة حالياً: <strong>' + (sched.unsentArticlesCount || 0) + '</strong>.</p></div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
             '<span class="pill ' + (schedEnabled ? 'pill-sky' : 'pill-peach') + '">' + (schedEnabled ? 'مفعّل ✓' : 'متوقف مؤقتاً') + '</span>' +
             '<button type="button" class="btn btn-sky" id="owner-reminder-test-btn">إرسال تذكير الـ GIFs لبريدي الآن</button>' +

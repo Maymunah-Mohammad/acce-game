@@ -1064,7 +1064,7 @@ function buildNewsletterDigestHtml({
   const autoSendEnabled = sched.autoSendEnabled !== false;
   const scheduleBarHtml = `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:${autoSendEnabled ? '#F5FCFD' : '#FFF4EB'};border:1px solid ${autoSendEnabled ? '#99E2EE' : '#FDBA74'};color:${autoSendEnabled ? '#0B5563' : '#9A3412'};font-size:12.5px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
        <span id="studio-schedule-label">
-         <strong>الجدول الأسبوعي:</strong> تذكير الـ GIFs على بريدك كل <strong>أربعاء 9:00 ص</strong> • الإرسال التلقائي كل <strong>خميس 9:00 ص</strong> (بتوقيت السعودية) — الحالة: <strong>${autoSendEnabled ? 'مفعّل ✓' : 'متوقف مؤقتاً'}</strong>
+         <strong>الجدول الأسبوعي:</strong> تذكير الـ GIFs على بريدك كل <strong>أحد 9:30 ص</strong> (بعد نزول المقالات الجديدة) • الإرسال التلقائي كل <strong>خميس 9:00 ص</strong> (بتوقيت السعودية) — الحالة: <strong>${autoSendEnabled ? 'مفعّل ✓' : 'متوقف مؤقتاً'}</strong>
        </span>
        <span style="display:inline-flex;flex-wrap:wrap;gap:6px;">
          <button type="button" id="studio-reminder-test-btn" style="padding:6px 11px;border-radius:8px;border:1px solid #99E2EE;background:#FFFFFF;color:#0B5563;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;">
@@ -2009,7 +2009,7 @@ async function processNewsletterSendQueue() {
 
 /* ==========================================================================
    الجدول الأسبوعي التلقائي للنشرة البريدية (توقيت السعودية UTC+3):
-   - الأربعاء 9:00 صباحاً: إرسال تذكير إضافة الـ GIFs على إيميل صاحبة الموقع (قبل 24 ساعة)
+   - الأحد 9:30 صباحاً: إرسال تذكير إضافة الـ GIFs على إيميل صاحبة الموقع بعد نزول المقالات الجديدة مباشرة
    - الخميس 9:00 صباحاً: اعتماد وإرسال العدد تلقائياً بالـ GIFs المحفوظة ما لم يُرسل يدوياً أو يُوقف مؤقتاً
    ========================================================================== */
 function getNewsletterSetting(key, fallback = '') {
@@ -2118,7 +2118,7 @@ function getNewsletterScheduleStatus() {
   }
   return {
     autoSendEnabled: isAutoNewsletterEnabled(),
-    reminderDayAr: 'الأربعاء 9:00 صباحاً (بتوقيت السعودية)',
+    reminderDayAr: 'الأحد 9:30 صباحاً (بعد نزول المقالات الجديدة بتوقيت السعودية)',
     sendDayAr: 'الخميس 9:00 صباحاً (بتوقيت السعودية)',
     currentWeekKey: riyadh.weekKey,
     unsentArticlesCount: countUnsentBlogArticles(),
@@ -2197,7 +2197,7 @@ function buildGifReminderEmailHtml({
 
   const autoNoteHtml = autoSendEnabled
     ? `<p style="margin:0;font-size:13.5px;line-height:1.75;color:#7C2D12;">
-         <strong>تذكير بالموعد التلقائي:</strong> سيبدأ الخادم إرسال هذا العدد تلقائياً إلى <strong>${subscribersCount} مشترك مفعّل</strong> غداً <strong>الخميس الساعة 9:00 صباحاً بتوقيت السعودية</strong> بالـ GIFs التي تحفظينها الآن. يمكنكِ أيضاً الإرسال مبكراً يدوياً أو إيقاف الإرسال التلقائي مؤقتاً من صفحة المعاينة أو لوحة المدير.
+         <strong>تذكير بالموعد التلقائي:</strong> لديكِ متّسع من الوقت طوال الأسبوع لإضافة الـ GIFs، وسيبدأ الخادم إرسال هذا العدد تلقائياً إلى <strong>${subscribersCount} مشترك مفعّل</strong> يوم <strong>الخميس الساعة 9:00 صباحاً بتوقيت السعودية</strong> بالـ GIFs التي تحفظينها. يمكنكِ أيضاً الإرسال مبكراً يدوياً أو إيقاف الإرسال التلقائي مؤقتاً من صفحة المعاينة أو لوحة المدير.
        </p>`
     : `<p style="margin:0;font-size:13.5px;line-height:1.75;color:#7C2D12;">
          <strong>ملاحظة:</strong> الإرسال التلقائي متوقف مؤقتاً حالياً؛ يمكنكِ إضافة الـ GIFs ثم الإرسال يدوياً أو إعادة تفعيل الإرسال التلقائي من صفحة المعاينة.
@@ -2205,7 +2205,7 @@ function buildGifReminderEmailHtml({
 
   const testRibbon = isTest
     ? `<div style="margin:0 0 14px;padding:8px 12px;border-radius:10px;background-color:#F3EEFF;border:1px solid #D8B4FE;color:#5B21B6;font-size:12.5px;font-weight:700;">
-         هذه نسخة تجريبية من رسالة التذكير الأسبوعية (التي تصلكِ تلقائياً كل أربعاء الساعة 9:00 صباحاً بتوقيت السعودية).
+         هذه نسخة تجريبية من رسالة التذكير الأسبوعية (التي تصلكِ تلقائياً كل أحد الساعة 9:30 صباحاً بتوقيت السعودية بعد نزول المقالات الجديدة).
        </div>`
     : '';
 
@@ -2224,10 +2224,10 @@ function buildGifReminderEmailHtml({
           <tr>
             <td style="background:linear-gradient(135deg,#6D28D9 0%,#5B21B6 100%);background-color:#6D28D9;padding:24px 26px;text-align:right;direction:rtl;">
               <div style="display:inline-block;padding:4px 11px;border-radius:999px;background-color:#FFF4EB;color:#9A3412;font-size:12px;font-weight:700;margin-bottom:10px;">
-                ⏰ تذكير قبل الإرسال بـ 24 ساعة
+                ✨ نزلت مقالات الأسبوع الجديدة — وقت إضافة الـ GIFs
               </div>
               <h1 style="margin:0 0 6px;font-size:21px;line-height:1.4;color:#FFFFFF;font-weight:700;">
-                حان وقت إضافة الـ GIFs لعدد الغد!
+                مقالات الأسبوع جاهزة على الموقع!
               </h1>
               <p style="margin:0;font-size:14px;line-height:1.65;color:#EDE9FE;">
                 أهلاً ${escapeHtmlAttr(ownerName)} — العدد القادم هو <strong>${escapeHtmlAttr(subjectTitle)}</strong>
@@ -2238,7 +2238,7 @@ function buildGifReminderEmailHtml({
             <td style="padding:22px 24px;text-align:right;direction:rtl;">
               ${testRibbon}
               <p style="margin:0 0 14px;font-size:14.5px;line-height:1.75;color:#3A3154;">
-                هذه هي المقالات الجاهزة للدخول في نشرة غداً الخميس (${articles.length} مقالات). يمكنكِ اختيار <strong>GIFs</strong> خفيفة ومعبّرة لكل قسم مباشرة من استوديو المعاينة أو من داخل صفحة المقالات، وستُحفظ تلقائياً في الموقع والنشرة معاً:
+                نزلت المقالات الجديدة على الموقع وأصبحت جاهزة لنشرة يوم الخميس (${articles.length} مقالات). يمكنكِ الآن اختيار <strong>GIFs</strong> خفيفة ومعبّرة لكل قسم مباشرة من استوديو المعاينة أو من داخل صفحة المقالات، وستُحفظ تلقائياً في الموقع والنشرة معاً:
               </p>
 
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #E9E2F8;border-radius:12px;background-color:#FCF9FF;margin-bottom:18px;">
@@ -2295,7 +2295,7 @@ async function sendOwnerGifReminderEmail({
     .get();
   const subscribersCount = Number(subRow?.c || 0);
   const autoSendEnabled = isAutoNewsletterEnabled();
-  const subject = `${isTest ? '[تجربة] ' : ''}⏰ تذكير إضافة الـ GIFs — نشرة أخبار الوصولية الرقمية # ${issueNumber} تُرسل غداً الخميس 9:00 ص`;
+  const subject = `${isTest ? '[تجربة] ' : ''}✨ نزلت مقالات الأسبوع الجديدة — تذكير إضافة الـ GIFs لنشرة # ${issueNumber}`;
 
   const html = buildGifReminderEmailHtml({
     ownerName: owner.name || 'ميمونة',
@@ -2416,10 +2416,10 @@ async function checkAndRunWeeklyNewsletterSchedule() {
     const riyadh = getRiyadhNowParts();
     const baseOrigin = 'https://accessibility-game.up.railway.app';
 
-    /* 1) الأربعاء 9:00 صباحاً بتوقيت السعودية: إرسال تذكير إضافة الـ GIFs قبل الإرسال بـ 24 ساعة */
+    /* 1) الأحد 9:30 صباحاً بتوقيت السعودية: إرسال تذكير إضافة الـ GIFs بعد نزول المقالات الجديدة مباشرة */
     if (
-      riyadh.dow === 3 &&
-      riyadh.hour >= 9 &&
+      riyadh.dow === 0 &&
+      (riyadh.hour > 9 || (riyadh.hour === 9 && riyadh.minute >= 30)) &&
       !hasScheduleEvent(riyadh.weekKey, 'gif_reminder') &&
       !hasScheduleEvent(riyadh.weekKey, 'manual_send') &&
       !hasScheduleEvent(riyadh.weekKey, 'auto_send')
@@ -2433,11 +2433,11 @@ async function checkAndRunWeeklyNewsletterSchedule() {
           'sent',
           `issue #${res.issueNumber} (${res.articlesCount} articles)`
         );
-        console.log(`✓ أُرسل تذكير إضافة الـ GIFs للأربعاء (${riyadh.weekKey}) للعدد #${res.issueNumber}.`);
+        console.log(`✓ أُرسل تذكير إضافة الـ GIFs للأحد (${riyadh.weekKey}) للعدد #${res.issueNumber}.`);
       }
     }
 
-    /* 2) الخميس 9:00 صباحاً بتوقيت السعودية: إرسال النشرة تلقائياً بعد مرور 24 ساعة من التذكير */
+    /* 2) الخميس 9:00 صباحاً بتوقيت السعودية: إرسال النشرة تلقائياً للمشتركين بالـ GIFs المحفوظة */
     if (
       riyadh.dow === 4 &&
       riyadh.hour >= 9 &&
@@ -4272,10 +4272,10 @@ server.listen(PORT, HOST, () => {
   console.log(`Persistent storage directory: ${DATA_DIR}`);
   console.log(`OAuth providers configured -> Google: ${hasGoogleAuth}, LinkedIn: ${hasLinkedInAuth}`);
   console.log(
-    `Newsletter weekly schedule -> Reminder: Wed 09:00 Riyadh | Auto-send: Thu 09:00 Riyadh (${isAutoNewsletterEnabled() ? 'enabled' : 'paused'}) | Daily batch cap: ${NEWSLETTER_DAILY_LIMIT > 0 ? `${NEWSLETTER_DAILY_LIMIT}/day` : 'unlimited'}`
+    `Newsletter weekly schedule -> Reminder: Sun 09:30 Riyadh | Auto-send: Thu 09:00 Riyadh (${isAutoNewsletterEnabled() ? 'enabled' : 'paused'}) | Daily batch cap: ${NEWSLETTER_DAILY_LIMIT > 0 ? `${NEWSLETTER_DAILY_LIMIT}/day` : 'unlimited'}`
   );
 
-  /* استكمال الدفعات اليومية (300 مشترك/يوم) + فحص الجدول الأسبوعي (تذكير الأربعاء 9 ص + إرسال الخميس 9 ص بتوقيت السعودية) */
+  /* استكمال الدفعات اليومية (300 مشترك/يوم) + فحص الجدول الأسبوعي (تذكير الأحد 9:30 ص + إرسال الخميس 9 ص بتوقيت السعودية) */
   if (hasEmailProvider) {
     setTimeout(() => {
       processNewsletterSendQueue().catch(() => {});
