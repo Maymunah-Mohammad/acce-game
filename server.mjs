@@ -3826,11 +3826,11 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'قيمة النقاط غير صالحة.' });
       }
 
-      /* منع التكرار لنفس المستخدم ونفس المحور خلال آخر 30 يوماً */
+      /* منع التكرار لنفس المستخدم ونفس المحور خلال آخر 24 ساعة */
       const recentSameTopic = db
         .prepare(
           `SELECT id FROM scores
-           WHERE user_id = ? AND topic_id = ? AND datetime(created_at) >= datetime('now', '-30 days')
+           WHERE user_id = ? AND topic_id = ? AND datetime(created_at) >= datetime('now', '-24 hours')
            LIMIT 1`
         )
         .get(sessionUser.id, topicId);

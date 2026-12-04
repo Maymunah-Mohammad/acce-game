@@ -275,7 +275,7 @@
   const STORAGE_KEY = 'accessibility_game_leaderboard_v2';
   const PROGRESS_STORAGE_KEY = 'accessibility_game_progress_v1';
   const PLAYER_NAME_STORAGE_KEY = 'accessibility_game_player_name_v1';
-  const REPLAY_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000; /* شهر واحد (30 يوماً) */
+  const REPLAY_COOLDOWN_MS = 24 * 60 * 60 * 1000; /* 24 ساعة */
   const PUBLIC_GAME_URL = 'https://accessibility-game.up.railway.app';
   const VIEW_LABELS = {
     home: 'الصفحة الرئيسية',
@@ -2177,10 +2177,11 @@
     const clamped = Math.max(0, remainingMs);
     const totalSeconds = Math.floor(clamped / 1000);
     const days = Math.floor(totalSeconds / 86400);
+    const totalHours = Math.floor(totalSeconds / 3600);
     const hours = Math.floor((totalSeconds % 86400) / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
-    return { days, hours, minutes, seconds };
+    return { days, totalHours, hours, minutes, seconds };
   }
 
   function buildLinkedInShareText({
@@ -2263,7 +2264,7 @@
       return;
     }
 
-    /* ضمان وجود وقت الإتمام لبدء عدّاد الشهر (30 يوماً) */
+    /* ضمان وجود وقت الإتمام لبدء عدّاد الـ 24 ساعة */
     const state = rawState.completedAt
       ? rawState
       : saveTopicProgress(topic.id, { completedAt: Date.now() });
@@ -2282,10 +2283,11 @@
     const unlockAtMs = Number(state.completedAt) + REPLAY_COOLDOWN_MS;
     const initialRemainingMs = Math.max(0, unlockAtMs - Date.now());
     const isCooldownActive = initialRemainingMs > 0;
-    const unlockDateFormatted = new Date(unlockAtMs).toLocaleDateString('ar-SA', {
-      year: 'numeric',
+    const unlockDateFormatted = new Date(unlockAtMs).toLocaleString('ar-SA', {
       month: 'long',
       day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
     });
 
     const sharePageUrl = `${PUBLIC_GAME_URL}/share?topic=${encodeURIComponent(
@@ -2332,11 +2334,7 @@
           </div>
           <div class="countdown-grid" aria-hidden="true">
             <div class="countdown-unit">
-              <span class="countdown-num" id="cd-days">${String(initParts.days).padStart(2, '0')}</span>
-              <span class="countdown-label">يوم</span>
-            </div>
-            <div class="countdown-unit">
-              <span class="countdown-num" id="cd-hours">${String(initParts.hours).padStart(2, '0')}</span>
+              <span class="countdown-num" id="cd-hours">${String(initParts.totalHours).padStart(2, '0')}</span>
               <span class="countdown-label">ساعة</span>
             </div>
             <div class="countdown-unit">
@@ -2477,7 +2475,7 @@
             id="replay-topic-btn"
             ${isCooldownActive ? 'disabled' : ''}
           >
-            ${isCooldownActive ? 'إعادة الاختبار مغلقة لمدة شهر' : 'إعادة المحور من جديد'}
+            ${isCooldownActive ? 'إعادة الاختبار متاحة بعد 24 ساعة' : 'إعادة المحور من جديد'}
           </button>
           <a href="#leaderboard" class="btn btn-secondary" id="summary-leaderboard-btn">استعراض لوحة الصدارة</a>
           <a href="#challenges" class="btn btn-secondary" id="summary-challenges-btn">اختيار محور آخر</a>
@@ -2525,8 +2523,7 @@
           return;
         }
         const parts = getCountdownParts(remaining);
-        if (daysEl) daysEl.textContent = String(parts.days).padStart(2, '0');
-        if (hoursEl) hoursEl.textContent = String(parts.hours).padStart(2, '0');
+        if (hoursEl) hoursEl.textContent = String(parts.totalHours).padStart(2, '0');
         if (minsEl) minsEl.textContent = String(parts.minutes).padStart(2, '0');
         if (secsEl) secsEl.textContent = String(parts.seconds).padStart(2, '0');
       }, 1000);
