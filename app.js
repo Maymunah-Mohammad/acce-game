@@ -222,7 +222,7 @@
       isCommunityNew: true,
       tribute: {
         badge: 'إضافة مجتمعية',
-        prefix: 'الفكرة برعاية',
+        prefix: 'فكرة المحور من',
         name: 'Mohamed Elabbasy',
         credentials: 'NN/G • PMP',
         avatar: 'assets/tribute-mohamed-elabbasy.jpg',
