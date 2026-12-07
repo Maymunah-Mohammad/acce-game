@@ -1441,11 +1441,21 @@
       )}`;
       const accuracyVal = Number(entry.avgAccuracy ?? entry.accuracy ?? 0);
 
+      const safeUid = Number(entry.userId);
+      const playerNameHtml =
+        Number.isInteger(safeUid) && safeUid > 0
+          ? `<a href="#u/${safeUid}" class="player-profile-link" aria-label="${escapeHtml(
+              `عرض ملف إنجازات ${entry.name}`
+            )}">${medalHtml}<span class="player-profile-link-text">${escapeHtml(
+              entry.name
+            )}</span></a>`
+          : `<span class="player-name-wrap">${medalHtml}<span>${escapeHtml(entry.name)}</span></span>`;
+
       const tr = document.createElement('tr');
       if (rank <= 3) tr.className = `is-top-rank top-rank-${rank}`;
       tr.innerHTML = `
         <td class="cell-rank" data-label="المركز"><span class="rank-badge ${rankClass}">${rank}</span></td>
-        <td class="player-name cell-player" data-label="اللاعب"><span class="player-name-wrap">${medalHtml}<span>${escapeHtml(entry.name)}</span></span></td>
+        <td class="player-name cell-player" data-label="اللاعب">${playerNameHtml}</td>
         <td data-label="المحاور المكتملة"><span class="topics-done-pill">${escapeHtml(formatTopicsCompletedAr(topicsDone))} من ${WCAG_TOPICS.length}</span></td>
         <td class="time-cell" data-label="معدل الوقت">${escapeHtml(avgTime)}</td>
         <td class="cell-best-topic" data-label="المحور الأبرز">

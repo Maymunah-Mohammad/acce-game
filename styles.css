@@ -1578,6 +1578,35 @@ body {
   color: var(--ink-primary);
 }
 
+.player-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  color: var(--ink-primary);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast);
+}
+
+.player-profile-link-text {
+  text-decoration: underline;
+  text-decoration-color: rgba(109, 40, 217, 0.35);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1.5px;
+  transition: text-decoration-color var(--transition-fast);
+}
+
+.player-profile-link:hover,
+.player-profile-link:focus-visible {
+  color: var(--brand-primary);
+}
+
+.player-profile-link:hover .player-profile-link-text,
+.player-profile-link:focus-visible .player-profile-link-text {
+  text-decoration-color: var(--brand-primary);
+}
+
 .accuracy-pill {
   display: inline-flex;
   align-items: center;
