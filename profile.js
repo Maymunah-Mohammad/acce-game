@@ -23,6 +23,12 @@
     'touch-targets': 'اللمس',
     'arabic-rtl': 'العربية RTL',
     'ux-writing': 'كتابة UX',
+    'ai-chatbots': 'الذكاء AI',
+    'cognitive-adhd': 'المعرفية',
+    'dark-mode-contrast': 'الوضع الداكن',
+    'ecommerce-checkout': 'التجارة',
+    'dataviz-dashboards': 'البيانات',
+    'mobile-app-a11y': 'الجوال',
   };
 
   const EVENT_CHECKLIST_ITEMS = [
@@ -128,12 +134,12 @@
   }
 
   /* ========================================================================
-     رسم مخطّط النجمة / الرادار (10-Axis Star Plot — Pure SVG + Accessibility)
+     رسم مخطّط النجمة / الرادار (Multi-Axis Star Plot — Pure SVG + Accessibility)
      ======================================================================== */
   function buildStarPlotSvg(topics, masteryByTopicId) {
-    const cx = 300;
-    const cy = 228;
-    const maxR = 132;
+    const cx = 360;
+    const cy = 275;
+    const maxR = 162;
     const count = topics.length;
     const rings = [25, 50, 75, 100];
 
@@ -169,7 +175,7 @@
       .map((topic, idx) => {
         const topicNum = topic.num || idx + 1;
         const outer = pointAt(idx, 100);
-        const labelPos = pointAt(idx, 126);
+        const labelPos = pointAt(idx, 128);
         const shortName = SHORT_TOPIC_LABELS[topic.id] || topic.ar;
         const axisText = `${topicNum}. ${shortName}`;
         const info = masteryByTopicId[topic.id];
@@ -241,7 +247,7 @@
     return `
       <svg
         class="star-plot-svg"
-        viewBox="0 0 600 460"
+        viewBox="0 0 720 550"
         role="img"
         aria-label="${escapeHtml(summaryText)}"
       >

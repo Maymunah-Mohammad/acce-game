@@ -31,6 +31,12 @@ export const RESEARCH_TOPICS = [
   { id: 'touch-targets', ar: 'اللمس وأحجام الأهداف', en: 'Touch & Targets', count: 6 },
   { id: 'arabic-rtl', ar: 'الوصولية العربية والـ RTL', en: 'Arabic & RTL Accessibility', count: 6 },
   { id: 'ux-writing', ar: 'كتابة تجربة المستخدم (UX Writing)', en: 'UX Writing & Microcopy', count: 20 },
+  { id: 'ai-chatbots', ar: 'واجهات الذكاء الاصطناعي والمحادثات', en: 'AI & Chatbots Accessibility', count: 6 },
+  { id: 'cognitive-adhd', ar: 'الوصولية المعرفية وتخفيف التشتّت', en: 'Cognitive & ADHD-Friendly UX', count: 6 },
+  { id: 'dark-mode-contrast', ar: 'الوضع الداكن والتباين العالي', en: 'Dark Mode & High Contrast', count: 6 },
+  { id: 'ecommerce-checkout', ar: 'التجارة الإلكترونية والدفع', en: 'E-Commerce & Checkout A11y', count: 6 },
+  { id: 'dataviz-dashboards', ar: 'البيانات ولوحات التحكم', en: 'Data Viz & Dashboards A11y', count: 6 },
+  { id: 'mobile-app-a11y', ar: 'الوصولية في تطبيقات الجوال', en: 'Mobile App Accessibility', count: 6 },
 ];
 
 const TOPIC_BY_ID = Object.fromEntries(RESEARCH_TOPICS.map((t) => [t.id, t]));
@@ -749,7 +755,7 @@ export function buildOwnerDashboardHtml({ user }) {
               '<div class="stat-line"><span>السرعة مقابل الدقة (Spearman ρ)</span><strong class="mono">ρ = ' + fmt(r.speedAccuracyCorr.spearmanRho) + ', p ' + fmtP(r.speedAccuracyCorr.spearmanP) + '</strong></div>' +
               '<div class="stat-line"><span>تعدّد المحاور مقابل الدقة (r)</span><strong class="mono">r = ' + fmt(r.engagementAccuracyCorr.pearsonR) + ', p ' + fmtP(r.engagementAccuracyCorr.pearsonP) + '</strong></div>' +
               '<div class="stat-line"><span>تعدّد المحاور مقابل الدقة (ρ)</span><strong class="mono">ρ = ' + fmt(r.engagementAccuracyCorr.spearmanRho) + ', p ' + fmtP(r.engagementAccuracyCorr.spearmanP) + '</strong></div>' +
-              '<div class="stat-line"><span>مكملو 12/12 محوراً</span><strong class="mono">' + c.fullCompletionPlayers + ' مشارك</strong></div>' +
+              '<div class="stat-line"><span>مكملو 18/18 محوراً</span><strong class="mono">' + c.fullCompletionPlayers + ' مشارك</strong></div>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -858,7 +864,7 @@ export function buildOwnerDashboardHtml({ user }) {
               '<td class="mono">' + esc(p.participantCode) + '</td>' +
               '<td><strong>' + esc(p.name) + '</strong></td>' +
               '<td>' + esc(p.provider) + '</td>' +
-              '<td class="num">' + p.topicsCompleted + ' / 12</td>' +
+              '<td class="num">' + p.topicsCompleted + ' / 18</td>' +
               '<td class="num">' + p.attempts + '</td>' +
               '<td class="num">' + fmt(p.avgAccuracy, '%') + '</td>' +
               '<td class="num">' + fmt(p.avgDurationSec, ' ث') + '</td>' +
@@ -874,7 +880,7 @@ export function buildOwnerDashboardHtml({ user }) {
           '<div class="kpi"><span class="kpi-label">حسابات Google</span><strong class="kpi-val">' + c.googleUsers + '</strong></div>' +
           '<div class="kpi"><span class="kpi-label">حسابات LinkedIn</span><strong class="kpi-val">' + c.linkedinUsers + '</strong></div>' +
           '<div class="kpi"><span class="kpi-label">اللاعبون النشطون</span><strong class="kpi-val">' + c.activePlayers + '</strong></div>' +
-          '<div class="kpi"><span class="kpi-label">أكملوا جميع المحاور (12/12)</span><strong class="kpi-val">' + c.fullCompletionPlayers + '</strong></div>' +
+          '<div class="kpi"><span class="kpi-label">أكملوا جميع المحاور (18/18)</span><strong class="kpi-val">' + c.fullCompletionPlayers + '</strong></div>' +
         '</div>' +
         '<div class="card">' +
           '<div class="card-head"><div><h2>أداء الحسابات المسجّلة</h2><p class="card-sub">مرتّبة من الأحدث تسجيلاً — تم إخفاء البريد الإلكتروني التزاماً بخصوصية المستخدمين. يمكنكِ حذف أي حساب نهائياً مع جميع نتائجه عند الحاجة.</p></div></div>' +
