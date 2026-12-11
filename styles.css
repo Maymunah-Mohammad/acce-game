@@ -1840,6 +1840,32 @@ body {
   margin: 0;
   font-size: 0.85rem;
   color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.footer-founder-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--purple-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgba(109, 40, 217, 0.38);
+  text-underline-offset: 3px;
+  border-radius: var(--radius-sm);
+  padding: 0.15rem 0.3rem;
+  transition: color var(--transition-fast), background-color var(--transition-fast), text-decoration-color var(--transition-fast);
+}
+
+.footer-founder-link:hover,
+.footer-founder-link:focus-visible {
+  color: var(--brand-primary);
+  background-color: var(--purple-soft);
+  text-decoration-color: var(--brand-primary);
 }
 
 /* ==========================================================================
