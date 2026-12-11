@@ -1643,7 +1643,7 @@ function buildNewsletterDigestHtml({
       <td style="background-color:#FFF4EB;border:1px solid #FDBA74;border-radius:16px;padding:20px 24px;text-align:right;direction:rtl;">
         <h2 style="margin:0 0 8px;font-size:17px;color:#1F1638;"><span aria-hidden="true">🏆</span> خلصت كل التحديات ؟</h2>
         <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#3A3154;">
-          جميع محاور لعبة «تحدّي الوصولية» الـ 12 جاهزة الآن (71 تحدّياً بصرياً، من بينها محور كتابة تجربة المستخدم UX Writing والوصولية العربية والـ RTL) — جرّبها واختبر ملاحظتك في التصميم السهل للجميع.
+          جميع محاور لعبة «تحدّي الوصولية» الـ 12 جاهزة الآن (90 تحدّياً بصرياً، من بينها محور كتابة تجربة المستخدم UX Writing والوصولية العربية والـ RTL) — جرّبها واختبر ملاحظتك في التصميم السهل للجميع.
         </p>
         <a href="${baseOrigin}/#challenges" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:11px 20px;background-color:#0E8A9E;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
           ابدأ التحدّيات الآن ←
@@ -2825,7 +2825,7 @@ const server = http.createServer(async (req, res) => {
         : 'تحدّي الوصولية — اختبر مهاراتك في معايير WCAG 2.2';
       const ogDesc = topicAr
         ? `${correct} من ${total} تحديات صحيحة${sec ? ` خلال ${formatShareDuration(sec)}` : ''} وفق معايير WCAG 2.2 — جرّب اختبار مهاراتك في الوصولية الرقمية الآن!`
-        : 'لعبة تعليمية تفاعلية لاكتشاف أخطاء الوصولية الرقمية عبر 12 محوراً و71 تحدّياً بصرياً ضمن مبادرات #عام_الذكاء_الاصطناعي.';
+        : 'لعبة تعليمية تفاعلية لاكتشاف أخطاء الوصولية الرقمية عبر 12 محوراً و90 تحدّياً بصرياً ضمن مبادرات #عام_الذكاء_الاصطناعي.';
 
       const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
