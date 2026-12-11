@@ -1260,12 +1260,24 @@
       const li = document.createElement('li');
       li.className = 'topic-card';
       li.innerHTML = `
-        <div class="topic-card-top">
-          <h3 class="topic-name">${topic.ar}</h3>
-          <span class="topic-count">${countLabel}</span>
-        </div>
-        <p class="topic-en">${topic.en}</p>
+        <a
+          href="#play/${escapeHtml(topic.id)}"
+          class="topic-card-link"
+          aria-label="${escapeHtml(`فتح محور ${topic.ar} (${countLabel})`)}"
+        >
+          <div class="topic-card-top">
+            <h3 class="topic-name">${topic.ar}</h3>
+            <span class="topic-count">${countLabel}</span>
+          </div>
+          <p class="topic-en">${topic.en}</p>
+        </a>
       `;
+      const linkEl = li.querySelector('.topic-card-link');
+      linkEl.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        setActiveView('play', { topicId: topic.id, updateHash: true, moveFocus: true });
+      });
       fragment.appendChild(li);
     });
 
