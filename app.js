@@ -2355,6 +2355,33 @@
     ].join('\n');
   }
 
+  function getNextTopicFor(currentTopicId) {
+    if (!Array.isArray(WCAG_TOPICS) || WCAG_TOPICS.length <= 1) return null;
+    const currentIndex = WCAG_TOPICS.findIndex((t) => t.id === currentTopicId);
+    const startIdx = currentIndex >= 0 ? currentIndex : 0;
+    const allProgress = loadTopicProgress();
+    const now = Date.now();
+
+    for (let offset = 1; offset < WCAG_TOPICS.length; offset += 1) {
+      const candidate = WCAG_TOPICS[(startIdx + offset) % WCAG_TOPICS.length];
+      const st = allProgress[candidate.id];
+      if (!st || !st.finished) {
+        return candidate;
+      }
+    }
+
+    for (let offset = 1; offset < WCAG_TOPICS.length; offset += 1) {
+      const candidate = WCAG_TOPICS[(startIdx + offset) % WCAG_TOPICS.length];
+      const st = allProgress[candidate.id];
+      const unlockAt = Number(st?.completedAt || 0) + REPLAY_COOLDOWN_MS;
+      if (!st?.completedAt || now >= unlockAt) {
+        return candidate;
+      }
+    }
+
+    return WCAG_TOPICS[(startIdx + 1) % WCAG_TOPICS.length];
+  }
+
   /* بوابة تسجيل الدخول الإلزامية قبل عرض النتيجة وإدراج الاسم في لوحة الصدارة */
   function renderAuthGate(topic, challenges, rawState) {
     clearCooldownTimer();
@@ -2363,6 +2390,7 @@
       ? rawState
       : saveTopicProgress(topic.id, { completedAt: Date.now() });
 
+    const nextTopic = getNextTopicFor(topic.id);
     const returnHash = `#play/${topic.id}`;
     const errorHtml =
       authErrorCode && AUTH_ERROR_MESSAGES[authErrorCode]
@@ -2387,10 +2415,36 @@
         ${setupHintHtml}
 
         <div class="summary-actions">
+          ${
+            nextTopic
+              ? `
+                <a
+                  href="#play/${escapeHtml(nextTopic.id)}"
+                  class="btn btn-secondary"
+                  id="gate-next-topic-btn"
+                  title="محور ${escapeHtml(nextTopic.ar)}"
+                  aria-label="انتقل للمحور التالي: محور ${escapeHtml(nextTopic.ar)}"
+                >
+                  <span>انتقل للمحور التالي</span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </a>
+              `
+              : ''
+          }
           <a href="#challenges" class="btn btn-secondary" id="gate-challenges-btn">العودة إلى التحديات</a>
         </div>
       </div>
     `;
+
+    const gateNextLink = playShellCard.querySelector('#gate-next-topic-btn');
+    if (gateNextLink && nextTopic) {
+      gateNextLink.addEventListener('click', (event) => {
+        event.preventDefault();
+        setActiveView('play', { topicId: nextTopic.id, updateHash: true, moveFocus: true });
+      });
+    }
 
     const backLink = playShellCard.querySelector('#gate-challenges-btn');
     if (backLink) {
@@ -2425,6 +2479,7 @@
     const durationMs = Math.max(50, Math.round(state.elapsedMs || total * 12_000));
     const durationSeconds = Number((durationMs / 1000).toFixed(2));
     const rankTitle = getPerformanceTitle(accuracy);
+    const nextTopic = getNextTopicFor(topic.id);
     const accountName = currentUser.name || state.savedPlayerName || '';
     const providerLabel = currentUser.provider === 'linkedin' ? 'LinkedIn' : 'Google';
 
@@ -2617,9 +2672,27 @@
         ${cooldownCardHtml}
 
         <div class="summary-actions">
+          ${
+            nextTopic
+              ? `
+                <a
+                  href="#play/${escapeHtml(nextTopic.id)}"
+                  class="btn btn-primary"
+                  id="summary-next-topic-btn"
+                  title="محور ${escapeHtml(nextTopic.ar)}"
+                  aria-label="انتقل للمحور التالي: محور ${escapeHtml(nextTopic.ar)}"
+                >
+                  <span>انتقل للمحور التالي</span>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </a>
+              `
+              : ''
+          }
           <button
             type="button"
-            class="btn btn-primary"
+            class="btn btn-secondary"
             id="replay-topic-btn"
             ${isCooldownActive ? 'disabled' : ''}
           >
@@ -2758,6 +2831,15 @@
           ? 'إخفاء مراجعة الأجوبة'
           : 'عرض جميع الأجوبة والشرح';
         announce(nextExpanded ? 'تم عرض مراجعة جميع الأجوبة والشرح' : 'تم إخفاء مراجعة الأجوبة');
+      });
+    }
+
+    const nextTopicLink = playShellCard.querySelector('#summary-next-topic-btn');
+    if (nextTopicLink && nextTopic) {
+      nextTopicLink.addEventListener('click', (event) => {
+        event.preventDefault();
+        clearCooldownTimer();
+        setActiveView('play', { topicId: nextTopic.id, updateHash: true, moveFocus: true });
       });
     }
 
