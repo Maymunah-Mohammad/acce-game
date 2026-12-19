@@ -393,7 +393,186 @@
         'تصميم تجارب جوال مرنة ومريحة للمس والقراءة والتكبير والاستخدام بيد واحدة.',
       ],
     },
+    {
+      id: 'wcag-em',
+      ar: 'منهجية تقييم الوصولية WCAG-EM',
+      en: 'WCAG-EM 2.0 Evaluation Methodology',
+      count: 62,
+      duration: '5 خطوات عملية',
+      isTrack: true,
+      officialUrl: 'https://www.w3.org/TR/wcag-em-2/',
+      desc: 'مسار عملي شامل مقسّم إلى 5 محاور فرعية يعلّمك الطريقة الصحيحة لتنفيذ كل خطوة وخطوة فرعية في منهجية W3C WCAG-EM 2.0.',
+      definition:
+        'مسار تطبيقي متكامل لمنهجية تقييم الامتثال الرسمية من W3C (WCAG-EM 2.0) عبر 5 خطوات رئيسية و62 تحدياً عملياً، لتتقن تحديد النطاق والاستكشاف واختيار العينة والتقييم وإعداد التقارير الاحترافية دون أخطاء منهجية.',
+      focusAreas: [
+        'الخطوة 1: تحديد نطاق التقييم وهدف الامتثال وخط الأساس (Steps 1.1–1.4)',
+        'الخطوة 2: استكشاف الشاشات والوظائف والأنواع والتقنيات (Steps 2.1–2.5)',
+        'الخطوة 3: اختيار العيّنة المنظّمة والعشوائية (10%) والعمليات المكتملة (Steps 3.1–3.3)',
+        'الخطوة 4: تقييم العيّنة وعدم التداخل ومقارنة العينتين (Steps 4.1–4.3)',
+        'الخطوة 5: إعداد التقرير الموثّق والدرجة المجمّعة والتقارير الآلية (Steps 5.1–5.5)',
+      ],
+      outcomes: [
+        'إتقان تنفيذ كل خطوة وخطوة فرعية في منهجية WCAG-EM 2.0 بالطريقة العلمية الصحيحة.',
+        'تجنّب الأخطاء والفخاخ المنهجية الشائعة في تدقيق الوصولية وكتابة تقارير موثوقة.',
+      ],
+      subtopics: [
+        {
+          id: 'wcag-em-step-1',
+          parentId: 'wcag-em',
+          stepNumber: 1,
+          stepBadge: 'الخطوة 1 من 5',
+          subSteps: ['Step 1.1', 'Step 1.2', 'Step 1.3', 'Step 1.4'],
+          ar: 'الخطوة 1: تحديد نطاق التقييم',
+          en: 'Step 1: Define the Evaluation Scope',
+          count: 12,
+          duration: '8 دقائق',
+          desc: 'تحديد حدود المنتج الرقمي دون غموض، هدف الامتثال، خط أساس دعم الوصولية، والمتطلبات الإضافية.',
+          definition:
+            'تغطّي هذه الخطوة الأساس الذي يُبنى عليه التقييم كله: تحديد ما يدخل وما يُستبعد من المنتج الرقمي بدقة (1.1)، إصدار ومستوى WCAG المستهدف (1.2)، خط أساس المتصفحات والتقنيات المساعدة لجمهورك (1.3)، والمتطلبات الإضافية الاختيارية (1.4).',
+          focusAreas: [
+            'صياغة نطاق لا لبس فيه يشمل القنوات والمناطق المحمية بتسجيل الدخول',
+            'منع استبعاد خطوة من عملية مكتملة أو استبعاد الصفحات ذات الأخطاء المعروفة',
+            'تحديد إصدار WCAG والمستوى المستهدف وفهم شمولية المستوى AA لمعايير A',
+            'بناء خط أساس دعم الوصولية بناءً على بيئة الجمهور ولغته لا جهاز المقيّم',
+            'توثيق المتطلبات الإضافية (1.4) والتعامل مع الطرف الثالث وتغيّر النطاق',
+          ],
+          outcomes: [
+            'القدرة على كتابة وثيقة نطاق تقييم محكمة تمنع أي نزاع أو التباس لاحقاً.',
+            'التمييز الدقيق بين الاستثناءات المسموحة والممنوعة في منهجية WCAG-EM 2.0.',
+          ],
+        },
+        {
+          id: 'wcag-em-step-2',
+          parentId: 'wcag-em',
+          stepNumber: 2,
+          stepBadge: 'الخطوة 2 من 5',
+          subSteps: ['Step 2.1', 'Step 2.2', 'Step 2.3', 'Step 2.4', 'Step 2.5'],
+          ar: 'الخطوة 2: استكشاف المنتج الرقمي',
+          en: 'Step 2: Explore the Target Digital Product',
+          count: 12,
+          duration: '8 دقائق',
+          desc: 'حصر الشاشات الشائعة، الوظائف الأساسية، تنوّع أنواع العينات، التقنيات المعتمَد عليها، والعينات ذات الصلة.',
+          definition:
+            'قبل اختيار أي عيّنة، يجب أن تفهم المنتج الرقمي بعمق: الشاشات الشائعة والقوالب المشتركة (2.1)، الوظائف الأساسية (2.2)، تنوّع أنواع المحتوى والحالات الديناميكية (2.3)، التقنيات المعتمَد عليها (2.4)، والصفحات الأخرى ذات الصلة كبيان الوصولية وحالات الخطأ (2.5).',
+          focusAreas: [
+            'حصر الشاشات الشائعة والقوالب والمكوّنات المشتركة عبر المنتج',
+            'تحديد الوظائف الأساسية لجميع أدوار المستخدمين داخل النطاق',
+            'رصد تنوّع أنواع العينات والحالات الديناميكية (SPA) والعروض المتجاوبة',
+            'التمييز بين «التقنية المعتمَد عليها» و«المستخدمة دون اعتماد»',
+            'إدراج صفحات بيان الوصولية، المساعدة، حالات الخطأ 404، والنسخ اللغوية',
+          ],
+          outcomes: [
+            'إعداد خريطة استكشاف احترافية لا تُغفل أي وظيفة حيوية أو قالب خفي في المنتج.',
+            'فهم دقيق لتقنيات الواجهة المعتمَد عليها وربطها بخط أساس دعم الوصولية.',
+          ],
+        },
+        {
+          id: 'wcag-em-step-3',
+          parentId: 'wcag-em',
+          stepNumber: 3,
+          stepBadge: 'الخطوة 3 من 5',
+          subSteps: ['Step 3.1', 'Step 3.2', 'Step 3.3'],
+          ar: 'الخطوة 3: اختيار عيّنة ممثّلة',
+          en: 'Step 3: Select a Representative Sample Set',
+          count: 12,
+          duration: '8 دقائق',
+          desc: 'بناء العيّنة المنظّمة بلا تحيّز، حساب قاعدة الـ 10% العشوائية بدقة، وتضمين جميع العمليات المكتملة.',
+          definition:
+            'تتعلّم في هذه الخطوة كيف تختار عيّنة تمثّل المنتج بصدق دون تحيّز: بناء العينة المنظمة من مخرجات الخطوة 2 (3.1)، اختيار العينة العشوائية بنسبة 10% على الأقل دون تكرار أو انتقاء (3.2)، وتضمين كل خطوات وتفرّعات العمليات المكتملة (3.3).',
+          focusAreas: [
+            'تمثيل كل قالب ووظيفة وتقنية من الخطوة 2 داخل العيّنة المنظّمة بلا تحيّز',
+            'تطبيق قاعدة 10% على الأقل للعيّنة العشوائية مع التقريب للأعلى',
+            'السحب العشوائي الحقيقي دون انتقاء ودون تكرار صفحات العيّنة المنظّمة',
+            'تضمين جميع خطوات العمليات المكتملة وتفرّعات أخطاء الإدخال والتحقق',
+            'ملاءمة حجم العينة لتعقيد المنتج وفحص 100% عند صغر حجمه وتوثيق السجل',
+          ],
+          outcomes: [
+            'بناء خطة عينات متوازنة وموثّقة تمنح ثقة علمية عالية في نتائج التدقيق.',
+            'معرفة متى تفحص المنتج كاملاً ومتى وكيف تسحب العيّنة العشوائية بدقة.',
+          ],
+        },
+        {
+          id: 'wcag-em-step-4',
+          parentId: 'wcag-em',
+          stepNumber: 4,
+          stepBadge: 'الخطوة 4 من 5',
+          subSteps: ['Step 4.1', 'Step 4.2', 'Step 4.3'],
+          ar: 'الخطوة 4: تقييم العيّنة المختارة',
+          en: 'Step 4: Evaluate the Selected Sample Set',
+          count: 14,
+          duration: '9 دقائق',
+          desc: 'الفحص اليدوي والآلي، شروط النسخة البديلة وعدم التداخل، اختبار العمليات المكتملة، ومقارنة المنظّمة بالعشوائية.',
+          definition:
+            'جوهر عملية التدقيق في WCAG-EM 2.0: فحص جميع العينات الأولية ضد متطلبات WCAG الخمسة (4.1) بما فيها عدم التداخل ودعم الوصولية، اختبار العمليات المكتملة من البداية للنهاية (4.2)، ومقارنة نتائج المنظّمة بالعشوائية لتقرير مدى كفاية العينة (4.3).',
+          focusAreas: [
+            'الجمع بين الأدوات الآلية والفحص اليدوي ولوحة المفاتيح وقارئات الشاشة والتكبير 400%',
+            'تطبيق شروط النسخة البديلة المتوافقة وقواعد عدم التداخل الأربعة (Non-Interference)',
+            'التمييز الدقيق بين «ناجح» و«فاشل» و«لا ينطبق» و«غير مختبر»',
+            'فحص العمليات المكتملة بالتسلسل الفعلي وإسقاط العملية عند فشل أي خطوة',
+            'مقارنة المنظّمة بالعشوائية (4.3) والرجوع لتوسيع العينة عند ظهور أنماط جديدة',
+          ],
+          outcomes: [
+            'إجراء تدقيق عملي موثوق وقابل لإعادة الإنتاج دون الوقوع في فخ الفحص الآلي فقط.',
+            'اتخاذ القرار المنهجي الصحيح عند كشف العينة العشوائية لأخطاء أو قوالب جديدة.',
+          ],
+        },
+        {
+          id: 'wcag-em-step-5',
+          parentId: 'wcag-em',
+          stepNumber: 5,
+          stepBadge: 'الخطوة 5 من 5',
+          subSteps: ['Step 5.1', 'Step 5.2', 'Step 5.3', 'Step 5.4', 'Step 5.5'],
+          ar: 'الخطوة 5: إعداد تقرير نتائج التقييم',
+          en: 'Step 5: Report the Evaluation Findings',
+          count: 12,
+          duration: '8 دقائق',
+          desc: 'توثيق مخرجات الخطوات (إلزامي)، تفاصيل البيئة، بيان التقييم مقابل ادّعاء الامتثال، مخاطر الدرجة المجمّعة، وJSON/EARL.',
+          definition:
+            'المرحلة الختامية التي تحوّل عملك إلى تقرير احترافي شفاف وقابل للتحقق: المخرجات الإلزامية لكل خطوة (5.1)، تفاصيل بيئة التقييم (5.2)، صياغة بيان التقييم دون مبالغة (5.3)، محاذير الدرجة الرقمية المجمّعة (5.4)، والتقارير المقروءة آلياً (5.5).',
+          focusAreas: [
+            'توثيق كل المخرجات الإلزامية للخطوات 1 إلى 4 ليكون التقرير قابلاً للتحقق',
+            'التمييز بين «بيان التقييم بالعينة» و«ادّعاء الامتثال الكامل لـ WCAG»',
+            'تجنّب تضليل الدرجة المجمّعة (5.4) والإفصاح عن المعادلة والعوائق الحرجة',
+            'تصدير التقارير المقروءة آلياً (JSON-LD / EARL) وضمان وصولية ملف التقرير نفسه',
+            'فصل الملاحظات التحسينية عن أخطاء الفشل وتجميع أخطاء المكوّنات المشتركة',
+          ],
+          outcomes: [
+            'كتابة تقرير تقييم وصولية مهني ومحايد يساعد الفرق الهندسية والإدارية على الإصلاح السريع.',
+            'فهم الفروق القانونية والمنهجية الدقيقة في تصريحات الامتثال والدرجات الرقمية.',
+          ],
+        },
+      ],
+    },
   ];
+
+  function getAllPlayableTopics() {
+    const list = [];
+    WCAG_TOPICS.forEach((topic) => {
+      if (Array.isArray(topic.subtopics) && topic.subtopics.length > 0) {
+        topic.subtopics.forEach((sub) => list.push(sub));
+      } else {
+        list.push(topic);
+      }
+    });
+    return list;
+  }
+
+  function findTopicById(topicId) {
+    if (!topicId) return null;
+    for (const topic of WCAG_TOPICS) {
+      if (topic.id === topicId) return topic;
+      if (Array.isArray(topic.subtopics)) {
+        const sub = topic.subtopics.find((item) => item.id === topicId);
+        if (sub) return sub;
+      }
+    }
+    return null;
+  }
+
+  function findParentTopic(topic) {
+    if (!topic || !topic.parentId) return null;
+    return WCAG_TOPICS.find((item) => item.id === topic.parentId) || null;
+  }
 
   /* لوحة الصدارة الاحتياطية (فارغة — تعرض نتائج اللاعبين الحقيقيين فقط) */
   const DEFAULT_LEADERBOARD = [];
@@ -618,6 +797,7 @@
   const playHeading = document.getElementById('play-heading');
   const playSubtitle = document.getElementById('play-subtitle');
   const playShellCard = document.getElementById('play-shell-card');
+  const playBackLink = document.getElementById('play-back-link');
 
   const dialogBackdrop = document.getElementById('start-dialog-backdrop');
   const dialogBox = document.getElementById('dialog-box');
@@ -821,7 +1001,7 @@
   async function syncCompletedTopicsToServer() {
     if (!currentUser || isSyncingCompletedTopics) return;
     const progress = loadTopicProgress();
-    const completedLocally = WCAG_TOPICS.filter((t) => {
+    const completedLocally = getAllPlayableTopics().filter((t) => {
       const st = progress[t.id];
       return st && (st.finished === true || Number(st.completed || 0) >= Number(t.count || 1));
     });
@@ -1085,7 +1265,17 @@
   }
 
   function formatChallengeCount(count) {
-    return count === 2 ? 'تحدّيان' : `${count} تحديات`;
+    const n = Number(count || 0);
+    if (n === 1) return 'تحدٍّ واحد';
+    if (n === 2) return 'تحدّيان';
+    if (n >= 3 && n <= 10) return `${n} تحديات`;
+    return `${n} تحدياً`;
+  }
+
+  function formatCriterionTag(code, level) {
+    const raw = String(code || '').trim();
+    const prefix = /^Step\b/i.test(raw) ? 'WCAG-EM 2.0 • ' : 'WCAG ';
+    return `${prefix}${raw} (${level})`;
   }
 
   /* الإعلان لقارئات الشاشة */
@@ -1227,12 +1417,40 @@
     }
 
     if (targetView === 'play') {
-      const topic = WCAG_TOPICS.find((t) => t.id === topicId) || WCAG_TOPICS[0];
-      renderBreadcrumbs([
-        { label: 'الرئيسية', view: 'home', href: '#home' },
-        { label: 'التحديات', view: 'challenges', href: '#challenges' },
-        { label: `محور ${topic.ar}` },
-      ]);
+      const topic = findTopicById(topicId) || WCAG_TOPICS[0];
+      const parentTopic = findParentTopic(topic);
+      if (parentTopic) {
+        renderBreadcrumbs([
+          { label: 'الرئيسية', view: 'home', href: '#home' },
+          { label: 'التحديات', view: 'challenges', href: '#challenges' },
+          {
+            label: parentTopic.ar,
+            view: 'play',
+            href: `#play/${parentTopic.id}`,
+            topicId: parentTopic.id,
+          },
+          { label: topic.ar },
+        ]);
+      } else {
+        renderBreadcrumbs([
+          { label: 'الرئيسية', view: 'home', href: '#home' },
+          { label: 'التحديات', view: 'challenges', href: '#challenges' },
+          { label: topic.isTrack ? topic.ar : `محور ${topic.ar}` },
+        ]);
+      }
+      if (playBackLink) {
+        if (parentTopic) {
+          playBackLink.href = `#play/${parentTopic.id}`;
+          playBackLink.dataset.backTopicId = parentTopic.id;
+          const span = playBackLink.querySelector('span');
+          if (span) span.textContent = 'العودة إلى خطوات المسار';
+        } else {
+          playBackLink.href = '#challenges';
+          playBackLink.dataset.backTopicId = '';
+          const span = playBackLink.querySelector('span');
+          if (span) span.textContent = 'العودة إلى التحديات';
+        }
+      }
       renderPlayArena(topic);
       topicId = topic.id;
     }
@@ -1284,7 +1502,7 @@
       setActiveView('events', { updateHash: false, eventSubPath: hash.slice('events/'.length) });
     } else if (hash.startsWith('play/')) {
       const topicId = hash.slice('play/'.length);
-      const exists = WCAG_TOPICS.some((t) => t.id === topicId);
+      const exists = Boolean(findTopicById(topicId));
       if (exists) {
         setActiveView('play', { updateHash: false, topicId });
       } else {
@@ -1382,20 +1600,22 @@
     const fragment = document.createDocumentFragment();
 
     WCAG_TOPICS.forEach((topic) => {
+      const isTrack = Boolean(topic.isTrack && Array.isArray(topic.subtopics) && topic.subtopics.length > 0);
       const countLabel = formatChallengeCount(topic.count);
+      const subMeta = isTrack ? `${topic.en} • ${topic.subtopics.length} خطوات` : topic.en;
       const li = document.createElement('li');
-      li.className = 'topic-card';
+      li.className = isTrack ? 'topic-card is-track-card' : 'topic-card';
       li.innerHTML = `
         <a
           href="#play/${escapeHtml(topic.id)}"
           class="topic-card-link"
-          aria-label="${escapeHtml(`فتح محور ${topic.ar} (${countLabel})`)}"
+          aria-label="${escapeHtml(`فتح ${isTrack ? 'مسار' : 'محور'} ${topic.ar} (${countLabel})`)}"
         >
           <div class="topic-card-top">
             <h3 class="topic-name">${topic.ar}</h3>
             <span class="topic-count">${countLabel}</span>
           </div>
-          <p class="topic-en">${topic.en}</p>
+          <p class="topic-en">${subMeta}</p>
         </a>
       `;
       const linkEl = li.querySelector('.topic-card-link');
@@ -1416,9 +1636,12 @@
     const fragment = document.createDocumentFragment();
 
     WCAG_TOPICS.forEach((topic) => {
-      const countLabel = formatChallengeCount(topic.count);
+      const isTrack = Boolean(topic.isTrack && Array.isArray(topic.subtopics) && topic.subtopics.length > 0);
+      const countLabel = isTrack
+        ? `${topic.subtopics.length} خطوات • ${formatChallengeCount(topic.count)}`
+        : formatChallengeCount(topic.count);
       const li = document.createElement('li');
-      li.className = 'challenge-card';
+      li.className = isTrack ? 'challenge-card is-track-card' : 'challenge-card';
       li.innerHTML = `
         <div class="challenge-card-head">
           <div class="topic-card-top">
@@ -1429,7 +1652,7 @@
           <p class="challenge-card-desc">${topic.desc}</p>
           ${buildTopicTributeHtml(topic, { compact: true })}
         </div>
-        <button type="button" class="challenge-card-btn">ابدأ المحور</button>
+        <button type="button" class="challenge-card-btn">${isTrack ? 'استكشف المسار (5 خطوات)' : 'ابدأ المحور'}</button>
       `;
 
       const startBtn = li.querySelector('.challenge-card-btn');
@@ -2268,7 +2491,7 @@
               }
             </h3>
             <span class="feedback-wcag-badge">
-              WCAG ${escapeHtml(challenge.wcagCode)} (${escapeHtml(challenge.wcagLevel)}) • ${escapeHtml(challenge.criterionAr)}
+              ${escapeHtml(formatCriterionTag(challenge.wcagCode, challenge.wcagLevel))} • ${escapeHtml(challenge.criterionAr)}
             </span>
           </div>
 
@@ -2356,22 +2579,41 @@
   }
 
   function getNextTopicFor(currentTopicId) {
-    if (!Array.isArray(WCAG_TOPICS) || WCAG_TOPICS.length <= 1) return null;
-    const currentIndex = WCAG_TOPICS.findIndex((t) => t.id === currentTopicId);
-    const startIdx = currentIndex >= 0 ? currentIndex : 0;
+    const playable = getAllPlayableTopics();
+    if (!Array.isArray(playable) || playable.length <= 1) return null;
+    const currentTopic = findTopicById(currentTopicId);
+    const parentTopic = findParentTopic(currentTopic);
     const allProgress = loadTopicProgress();
     const now = Date.now();
 
-    for (let offset = 1; offset < WCAG_TOPICS.length; offset += 1) {
-      const candidate = WCAG_TOPICS[(startIdx + offset) % WCAG_TOPICS.length];
+    /* إذا كان المحور خطوة فرعية ضمن مسار، نُفضّل الانتقال للخطوة التالية غير المكتملة داخل نفس المسار أولاً */
+    if (parentTopic && Array.isArray(parentTopic.subtopics)) {
+      const subIdx = parentTopic.subtopics.findIndex((t) => t.id === currentTopicId);
+      for (let i = subIdx + 1; i < parentTopic.subtopics.length; i += 1) {
+        const candidate = parentTopic.subtopics[i];
+        const st = allProgress[candidate.id];
+        if (!st || !st.finished) return candidate;
+      }
+      for (let i = 0; i < subIdx; i += 1) {
+        const candidate = parentTopic.subtopics[i];
+        const st = allProgress[candidate.id];
+        if (!st || !st.finished) return candidate;
+      }
+    }
+
+    const currentIndex = playable.findIndex((t) => t.id === currentTopicId);
+    const startIdx = currentIndex >= 0 ? currentIndex : 0;
+
+    for (let offset = 1; offset < playable.length; offset += 1) {
+      const candidate = playable[(startIdx + offset) % playable.length];
       const st = allProgress[candidate.id];
       if (!st || !st.finished) {
         return candidate;
       }
     }
 
-    for (let offset = 1; offset < WCAG_TOPICS.length; offset += 1) {
-      const candidate = WCAG_TOPICS[(startIdx + offset) % WCAG_TOPICS.length];
+    for (let offset = 1; offset < playable.length; offset += 1) {
+      const candidate = playable[(startIdx + offset) % playable.length];
       const st = allProgress[candidate.id];
       const unlockAt = Number(st?.completedAt || 0) + REPLAY_COOLDOWN_MS;
       if (!st?.completedAt || now >= unlockAt) {
@@ -2379,7 +2621,7 @@
       }
     }
 
-    return WCAG_TOPICS[(startIdx + 1) % WCAG_TOPICS.length];
+    return playable[(startIdx + 1) % playable.length];
   }
 
   /* بوابة تسجيل الدخول الإلزامية قبل عرض النتيجة وإدراج الاسم في لوحة الصدارة */
@@ -2390,6 +2632,7 @@
       ? rawState
       : saveTopicProgress(topic.id, { completedAt: Date.now() });
 
+    const parentTopic = findParentTopic(topic);
     const nextTopic = getNextTopicFor(topic.id);
     const returnHash = `#play/${topic.id}`;
     const errorHtml =
@@ -2433,10 +2676,23 @@
               `
               : ''
           }
+          ${
+            parentTopic
+              ? `<a href="#play/${escapeHtml(parentTopic.id)}" class="btn btn-secondary" id="gate-parent-track-btn">جميع خطوات المسار</a>`
+              : ''
+          }
           <a href="#challenges" class="btn btn-secondary" id="gate-challenges-btn">العودة إلى التحديات</a>
         </div>
       </div>
     `;
+
+    const gateParentLink = playShellCard.querySelector('#gate-parent-track-btn');
+    if (gateParentLink && parentTopic) {
+      gateParentLink.addEventListener('click', (event) => {
+        event.preventDefault();
+        setActiveView('play', { topicId: parentTopic.id, updateHash: true, moveFocus: true });
+      });
+    }
 
     const gateNextLink = playShellCard.querySelector('#gate-next-topic-btn');
     if (gateNextLink && nextTopic) {
@@ -2479,6 +2735,7 @@
     const durationMs = Math.max(50, Math.round(state.elapsedMs || total * 12_000));
     const durationSeconds = Number((durationMs / 1000).toFixed(2));
     const rankTitle = getPerformanceTitle(accuracy);
+    const parentTopic = findParentTopic(topic);
     const nextTopic = getNextTopicFor(topic.id);
     const accountName = currentUser.name || state.savedPlayerName || '';
     const providerLabel = currentUser.provider === 'linkedin' ? 'LinkedIn' : 'Google';
@@ -2577,7 +2834,7 @@
         return `
           <article class="review-item ${itemStateClass}">
             <div class="review-item-head">
-              <h3 class="review-item-title">${idx + 1}. ${escapeHtml(ch.criterionAr)} (WCAG ${escapeHtml(ch.wcagCode)} • ${escapeHtml(ch.wcagLevel)})</h3>
+              <h3 class="review-item-title">${idx + 1}. ${escapeHtml(ch.criterionAr)} (${escapeHtml(formatCriterionTag(ch.wcagCode, ch.wcagLevel))})</h3>
               ${statusBadge}
             </div>
             <p class="challenge-hint">${escapeHtml(ch.question)}</p>
@@ -2699,6 +2956,11 @@
             ${isCooldownActive ? 'إعادة الاختبار متاحة بعد 24 ساعة' : 'إعادة المحور من جديد'}
           </button>
           <a href="#leaderboard" class="btn btn-secondary" id="summary-leaderboard-btn">استعراض لوحة الصدارة</a>
+          ${
+            parentTopic
+              ? `<a href="#play/${escapeHtml(parentTopic.id)}" class="btn btn-secondary" id="summary-parent-track-btn">جميع خطوات المسار</a>`
+              : ''
+          }
           <a href="#challenges" class="btn btn-secondary" id="summary-challenges-btn">اختيار محور آخر</a>
         </div>
 
@@ -2862,6 +3124,15 @@
       });
     }
 
+    const parentTrackLink = playShellCard.querySelector('#summary-parent-track-btn');
+    if (parentTrackLink && parentTopic) {
+      parentTrackLink.addEventListener('click', (event) => {
+        event.preventDefault();
+        clearCooldownTimer();
+        setActiveView('play', { topicId: parentTopic.id, updateHash: true, moveFocus: true });
+      });
+    }
+
     const chLink = playShellCard.querySelector('#summary-challenges-btn');
     if (chLink) {
       chLink.addEventListener('click', (event) => {
@@ -2873,21 +3144,215 @@
     announce(`أحسنت! أتممت محور ${topic.ar} بنسبة دقة ${accuracy} بالمئة ومجموع ${score} نقطة.`);
   }
 
+  /* عرض صفحة المسار للمحور الرئيسي الذي يضم محاور فرعية (مثل منهجية WCAG-EM 2.0) */
+  function renderSubtopicsHub(parentTopic) {
+    clearCooldownTimer();
+    clearRoundTimer();
+
+    const subtopics = Array.isArray(parentTopic.subtopics) ? parentTopic.subtopics : [];
+    const allProgress = loadTopicProgress();
+    const totalSubtopics = subtopics.length;
+    const totalChallenges = subtopics.reduce((sum, item) => sum + Number(item.count || 0), 0);
+
+    let finishedSteps = 0;
+    let completedChallenges = 0;
+    let firstUnfinished = null;
+
+    subtopics.forEach((sub) => {
+      const st = allProgress[sub.id];
+      const count = Number(sub.count || 0);
+      if (st && st.finished) {
+        finishedSteps += 1;
+        completedChallenges += count;
+      } else {
+        if (!firstUnfinished) firstUnfinished = sub;
+        if (st && Number(st.completed || 0) > 0) {
+          completedChallenges += Math.min(count, Number(st.completed || 0));
+        }
+      }
+    });
+
+    const overallPct =
+      totalChallenges > 0 ? Math.round((completedChallenges / totalChallenges) * 100) : 0;
+
+    const cardsHtml = subtopics
+      .map((sub, idx) => {
+        const st = allProgress[sub.id];
+        const count = Number(sub.count || 0);
+        const countLabel = formatChallengeCount(count);
+        const subStepsHtml = (sub.subSteps || [])
+          .map((code) => `<span class="subtopic-code-pill">${escapeHtml(code)}</span>`)
+          .join('');
+
+        let statusClass = 'is-todo';
+        let statusLabel = 'لم تبدأ بعد';
+        let btnLabel = 'ابدأ الخطوة';
+        let progressPct = 0;
+
+        if (st && st.finished) {
+          const correct = Number(st.correctCount || 0);
+          const acc = Math.round((correct / Math.max(1, count)) * 100);
+          statusClass = 'is-done';
+          statusLabel = `مكتمل • ${acc}% ✓`;
+          btnLabel = 'عرض النتيجة والمراجعة';
+          progressPct = 100;
+        } else if (st && Number(st.completed || 0) > 0) {
+          progressPct = Math.round((Math.min(count, Number(st.completed || 0)) / Math.max(1, count)) * 100);
+          statusClass = 'is-progress';
+          statusLabel = `قيد التقدّم (${Math.min(count, Number(st.completed || 0))}/${count})`;
+          btnLabel = 'استمرار في الخطوة';
+        }
+
+        const toneIndex = (idx % 5) + 1;
+        return `
+          <li class="subtopic-card tone-${toneIndex}">
+            <div class="subtopic-card-top">
+              <span class="subtopic-step-pill">${escapeHtml(sub.stepBadge || `الخطوة ${idx + 1}`)}</span>
+              <span class="subtopic-status ${statusClass}">${escapeHtml(statusLabel)}</span>
+            </div>
+
+            <h3 class="subtopic-title">${escapeHtml(sub.ar)}</h3>
+            <p class="subtopic-en">${escapeHtml(sub.en)}</p>
+            <p class="subtopic-desc">${escapeHtml(sub.desc)}</p>
+
+            <div class="subtopic-codes" aria-label="الخطوات الفرعية المشمولة">
+              ${subStepsHtml}
+            </div>
+
+            <div class="subtopic-progress-bar" aria-hidden="true">
+              <div class="subtopic-progress-fill" style="width: ${progressPct}%"></div>
+            </div>
+
+            <div class="subtopic-card-foot">
+              <span class="subtopic-meta">${escapeHtml(countLabel)} • ${escapeHtml(sub.duration)}</span>
+              <a
+                href="#play/${escapeHtml(sub.id)}"
+                class="btn ${st && st.finished ? 'btn-secondary' : 'btn-primary'} subtopic-go-btn"
+                data-subtopic-id="${escapeHtml(sub.id)}"
+              >
+                <span>${escapeHtml(btnLabel)}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </a>
+            </div>
+          </li>
+        `;
+      })
+      .join('');
+
+    const continueTarget = firstUnfinished || subtopics[0];
+    const continueLabel =
+      finishedSteps === 0
+        ? 'ابدأ من الخطوة 1 الآن'
+        : finishedSteps < totalSubtopics
+          ? `تابع من ${continueTarget.stepBadge}`
+          : 'مراجعة الخطوة 1';
+
+    playShellCard.innerHTML = `
+      <div class="subtopics-hub">
+        <div class="subtopics-overview-card">
+          <div class="subtopics-overview-top">
+            <div>
+              <h2 class="brief-heading" style="margin-bottom: 0.35rem;">تقدّمك في مسار ${escapeHtml(parentTopic.ar)}</h2>
+              <p class="subtopics-overview-text">
+                أتممت <strong>${finishedSteps} من ${totalSubtopics} خطوات</strong> (${completedChallenges} من ${totalChallenges} تحدياً عملياً — ${overallPct}%).
+              </p>
+            </div>
+            <div class="subtopics-overview-actions">
+              ${
+                continueTarget
+                  ? `
+                    <a
+                      href="#play/${escapeHtml(continueTarget.id)}"
+                      class="btn btn-primary"
+                      id="subtopics-continue-btn"
+                      data-subtopic-id="${escapeHtml(continueTarget.id)}"
+                    >
+                      <span>${escapeHtml(continueLabel)}</span>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </a>
+                  `
+                  : ''
+              }
+              ${
+                parentTopic.officialUrl
+                  ? `
+                    <a
+                      href="${escapeHtml(parentTopic.officialUrl)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-secondary"
+                    >
+                      <span>المرجع الرسمي W3C ↗</span>
+                    </a>
+                  `
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div
+            class="play-progress-bar"
+            role="progressbar"
+            aria-valuenow="${overallPct}"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="نسبة إنجاز مسار ${escapeHtml(parentTopic.ar)}"
+          >
+            <div class="play-progress-fill" style="width: ${overallPct}%"></div>
+          </div>
+        </div>
+
+        <section aria-labelledby="subtopics-list-heading">
+          <h2 id="subtopics-list-heading" class="brief-heading" style="margin-bottom: 1rem;">
+            الخطوات الخمس للمنهجية (اختر خطوة للبدء)
+          </h2>
+          <ol class="subtopics-grid">
+            ${cardsHtml}
+          </ol>
+        </section>
+      </div>
+    `;
+
+    playShellCard.querySelectorAll('[data-subtopic-id]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const subId = link.getAttribute('data-subtopic-id');
+        if (subId) {
+          setActiveView('play', { topicId: subId, updateHash: true, moveFocus: true });
+        }
+      });
+    });
+  }
+
   /* عرض ساحة المحور بعد الضغط على بدء / استمرار */
   function renderPlayArena(topic) {
     if (!playShellCard || !topic) return;
-    const progress = markTopicStarted(topic.id);
-    const countLabel = formatChallengeCount(topic.count);
+    const isTrack = Boolean(topic.isTrack && Array.isArray(topic.subtopics) && topic.subtopics.length > 0);
+    const countLabel = isTrack
+      ? `${topic.subtopics.length} خطوات • ${formatChallengeCount(topic.count)}`
+      : formatChallengeCount(topic.count);
 
     if (playTopicMeta) {
       playTopicMeta.textContent = `${topic.en} • ${countLabel}`;
     }
     if (playHeading) {
-      playHeading.textContent = `محور ${topic.ar}`;
+      playHeading.textContent = isTrack ? topic.ar : `محور ${topic.ar}`;
     }
     if (playSubtitle) {
       playSubtitle.textContent = topic.definition;
     }
+
+    if (isTrack) {
+      renderSubtopicsHub(topic);
+      return;
+    }
+
+    const progress = markTopicStarted(topic.id);
 
     const topicChallenges =
       (window.ACCESSIBILITY_CHALLENGES && window.ACCESSIBILITY_CHALLENGES[topic.id]) || null;
@@ -3743,6 +4208,19 @@
     });
   }
 
+  if (playBackLink) {
+    playBackLink.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const parentId = playBackLink.dataset.backTopicId;
+      if (parentId) {
+        setActiveView('play', { topicId: parentId, updateHash: true, moveFocus: true });
+      } else {
+        setActiveView('challenges', { updateHash: true, moveFocus: true });
+      }
+    });
+  }
+
   /* التهيئة الأولية */
   if (window.EventsModule && typeof window.EventsModule.init === 'function') {
     window.EventsModule.init({
@@ -3755,6 +4233,7 @@
     window.ProfileModule.init({
       container: document.getElementById('profile-root'),
       getTopics: () => WCAG_TOPICS,
+      getPlayableTopics: getAllPlayableTopics,
       getArticles: () => blogArticles,
       getCurrentUser: () => currentUser,
       loadTopicProgress,

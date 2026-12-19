@@ -718,6 +718,12 @@ const SHARE_TOPIC_NAMES = {
   'ecommerce-checkout': 'التجارة الإلكترونية والدفع',
   'dataviz-dashboards': 'البيانات ولوحات التحكم',
   'mobile-app-a11y': 'الوصولية في تطبيقات الجوال',
+  'wcag-em': 'منهجية تقييم الوصولية (WCAG-EM 2.0)',
+  'wcag-em-step-1': 'WCAG-EM 2.0 — الخطوة 1: تحديد نطاق التقييم',
+  'wcag-em-step-2': 'WCAG-EM 2.0 — الخطوة 2: استكشاف المنتج الرقمي',
+  'wcag-em-step-3': 'WCAG-EM 2.0 — الخطوة 3: اختيار عيّنة ممثّلة',
+  'wcag-em-step-4': 'WCAG-EM 2.0 — الخطوة 4: تقييم العيّنة المختارة',
+  'wcag-em-step-5': 'WCAG-EM 2.0 — الخطوة 5: إعداد تقرير نتائج التقييم',
 };
 
 function escapeHtmlAttr(str) {

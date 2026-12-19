@@ -270,14 +270,14 @@
      ======================================================================== */
   function mergeTopicMastery(topics, serverTopicScores, localProgress) {
     const mastery = {};
-    topics.forEach((topic) => {
+    const computeSingle = (topic) => {
       const srv = serverTopicScores && serverTopicScores[topic.id];
       const loc = localProgress && localProgress[topic.id];
       const playableList =
         (window.ACCESSIBILITY_CHALLENGES && window.ACCESSIBILITY_CHALLENGES[topic.id]) || [];
 
       if (srv) {
-        mastery[topic.id] = {
+        return {
           topicId: topic.id,
           topicAr: topic.ar,
           accuracy: Number(srv.accuracy || 0),
@@ -287,11 +287,12 @@
           completedAt: srv.completedAt || (loc && loc.completedAt) || null,
           source: 'server',
         };
-      } else if (loc && loc.finished) {
+      }
+      if (loc && loc.finished) {
         const total = playableList.length || topic.count || 1;
         const correct = Number(loc.correctCount || 0);
         const accuracy = Math.round((correct / total) * 100);
-        mastery[topic.id] = {
+        return {
           topicId: topic.id,
           topicAr: topic.ar,
           accuracy,
@@ -302,6 +303,47 @@
           source: 'local',
         };
       }
+      return null;
+    };
+
+    topics.forEach((topic) => {
+      if (Array.isArray(topic.subtopics) && topic.subtopics.length > 0) {
+        const doneSubs = [];
+        topic.subtopics.forEach((sub) => {
+          const m = computeSingle(sub);
+          if (m) {
+            mastery[sub.id] = m;
+            doneSubs.push(m);
+          }
+        });
+        if (doneSubs.length > 0) {
+          const avgAcc = Math.round(
+            doneSubs.reduce((s, item) => s + item.accuracy, 0) / doneSubs.length
+          );
+          const totalErr = doneSubs.reduce((s, item) => s + item.errors, 0);
+          const totalDur = Number(
+            doneSubs.reduce((s, item) => s + item.durationSeconds, 0).toFixed(2)
+          );
+          const totalScore = doneSubs.reduce((s, item) => s + item.score, 0);
+          mastery[topic.id] = {
+            topicId: topic.id,
+            topicAr: topic.ar,
+            accuracy: avgAcc,
+            errors: totalErr,
+            durationSeconds: totalDur,
+            score: totalScore,
+            subtopicsDone: doneSubs.length,
+            subtopicsTotal: topic.subtopics.length,
+            isPartialTrack: doneSubs.length < topic.subtopics.length,
+            completedAt: doneSubs[doneSubs.length - 1].completedAt || null,
+            source: doneSubs.some((d) => d.source === 'server') ? 'server' : 'local',
+          };
+        }
+        return;
+      }
+
+      const single = computeSingle(topic);
+      if (single) mastery[topic.id] = single;
     });
     return mastery;
   }
@@ -332,7 +374,9 @@
     }
 
     const mastery = mergeTopicMastery(topics, serverData && serverData.topicScores, localProgress);
-    const completedTopics = Object.values(mastery);
+    const completedTopics = topics
+      .map((t) => mastery[t.id])
+      .filter((item) => item && !item.isPartialTrack);
     const completedCount = completedTopics.length;
 
     const readArticlesSet = new Set([
@@ -383,14 +427,16 @@
     const level = getLevelBadge(completedCount, readArticlesSet.size, triedEventsSet.size);
 
     /* قائمة الاستكشاف التفاعلية (الجديد وما لم تجرّبه بعد) */
+    const playableTopicsList =
+      typeof deps.getPlayableTopics === 'function' ? deps.getPlayableTopics() : topics;
     const playableTopicIds = Object.keys(window.ACCESSIBILITY_CHALLENGES || {});
     const topicChecklistItems = playableTopicIds
-      .map((tid) => topics.find((t) => t.id === tid))
+      .map((tid) => playableTopicsList.find((t) => t.id === tid))
       .filter(Boolean)
       .map((topic) => ({
         id: `chk-topic-${topic.id}`,
-        category: 'تحدّي تفاعلي',
-        title: `إتمام محور «${topic.ar}» (${topic.count} تحديات)`,
+        category: topic.parentId ? 'مسار WCAG-EM 2.0' : 'تحدّي تفاعلي',
+        title: `إتمام «${topic.ar}» (${topic.count} تحديات)`,
         desc: topic.desc,
         done: Boolean(mastery[topic.id]),
         isNew: !mastery[topic.id],
@@ -533,16 +579,21 @@
       .map((topic) => {
         const info = mastery[topic.id];
         const loc = localProgress[topic.id];
-        const isPlayable = Boolean(
+        const isTrack = Boolean(topic.isTrack && Array.isArray(topic.subtopics) && topic.subtopics.length > 0);
+        const isPlayable = isTrack || Boolean(
           window.ACCESSIBILITY_CHALLENGES && window.ACCESSIBILITY_CHALLENGES[topic.id]
         );
         let statusPill = '<span class="p-topic-status is-todo">لم يبدأ بعد</span>';
         let pct = 0;
-        let actionText = isPlayable ? 'ابدأ المحور' : 'استعراض المحور';
-        if (info) {
+        let actionText = isTrack ? 'استكشف الخطوات (5)' : isPlayable ? 'ابدأ المحور' : 'استعراض المحور';
+        if (info && info.isPartialTrack) {
+          pct = Math.round((info.subtopicsDone / Math.max(1, info.subtopicsTotal)) * 100);
+          statusPill = `<span class="p-topic-status is-progress">قيد التقدّم (${info.subtopicsDone}/${info.subtopicsTotal} خطوات)</span>`;
+          actionText = 'متابعة المسار';
+        } else if (info) {
           pct = info.accuracy;
           statusPill = `<span class="p-topic-status is-done">مكتمل • ${info.accuracy}%</span>`;
-          actionText = 'عرض النتيجة والمراجعة';
+          actionText = isTrack ? 'استعراض الخطوات' : 'عرض النتيجة والمراجعة';
         } else if (loc && loc.started) {
           pct = Math.round(((loc.completed || 0) / Math.max(1, topic.count)) * 100);
           statusPill = `<span class="p-topic-status is-progress">قيد التقدّم (${pct}%)</span>`;
